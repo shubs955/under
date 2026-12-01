@@ -152,7 +152,7 @@
   order: 9;
 }
 .kicker {
-  font-size: 9px;
+  font-size: 12px; /* same as the crowd hill's labels (CAP in CrowdHill.tsx) */
   color: #bcbcbc;
 }
 .answer {
