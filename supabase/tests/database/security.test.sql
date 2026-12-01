@@ -1,5 +1,5 @@
 begin;
-select plan(14);
+select plan(16);
 
 -- Every table in public has row-level security on.
 select is(
@@ -7,6 +7,10 @@ select is(
   0,
   'every public table has row-level security enabled'
 );
+
+-- The server role can read and write everything it needs.
+select ok(has_table_privilege('service_role', 'public.questions', 'SELECT, INSERT, UPDATE'), 'server role can manage questions');
+select ok(has_table_privilege('service_role', 'public.runs', 'SELECT, INSERT, UPDATE, DELETE'), 'server role can manage runs');
 
 -- Fixtures (as the table owner).
 insert into auth.users (id, email) values
@@ -16,30 +20,30 @@ insert into public.players (id, initials) values
   ('11111111-1111-1111-1111-111111111111', 'AAA'),
   ('22222222-2222-2222-2222-222222222222', 'BBB');
 insert into public.questions (id, topic, difficulty, question, answer, scale)
-values ('GEO-0001', 'Geography', 2, 'How long is the Nile, in km?', 6650, 'log'),
-       ('GEO-0002', 'Geography', 3, 'Another question', 10, 'log');
-insert into public.days (day_number, date) values (1, '2026-12-01');
-insert into public.day_questions (day_number, slot, question_id) values (1, 1, 'GEO-0001');
+values ('TST-0001', 'Geography', 2, 'How long is the Nile, in km?', 6650, 'log'),
+       ('TST-0002', 'Geography', 3, 'Another question', 10, 'log');
+insert into public.days (day_number, date) values (9001, '2051-07-15');
+insert into public.day_questions (day_number, slot, question_id) values (9001, 1, 'TST-0001');
 insert into public.runs (id, player_id, day_number) values
-  ('aaaaaaaa-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111', 1),
-  ('bbbbbbbb-0000-0000-0000-000000000002', '22222222-2222-2222-2222-222222222222', 1);
+  ('aaaaaaaa-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111', 9001),
+  ('bbbbbbbb-0000-0000-0000-000000000002', '22222222-2222-2222-2222-222222222222', 9001);
 insert into public.guesses (run_id, slot, question_id, deadline, locked_at, value, busted)
-values ('aaaaaaaa-0000-0000-0000-000000000001', 1, 'GEO-0001', now() + interval '20 seconds', now(), 6000, false),
-       ('bbbbbbbb-0000-0000-0000-000000000002', 1, 'GEO-0001', now() + interval '20 seconds', now(), 7000, true);
+values ('aaaaaaaa-0000-0000-0000-000000000001', 1, 'TST-0001', now() + interval '20 seconds', now(), 6000, false),
+       ('bbbbbbbb-0000-0000-0000-000000000002', 1, 'TST-0001', now() + interval '20 seconds', now(), 7000, true);
 
 -- Database rules.
 select throws_ok(
-  $$ insert into public.runs (player_id, day_number) values ('11111111-1111-1111-1111-111111111111', 1) $$,
+  $$ insert into public.runs (player_id, day_number) values ('11111111-1111-1111-1111-111111111111', 9001) $$,
   '23505', null, 'one daily run per player per day'
 );
 select throws_ok(
   $$ insert into public.guesses (run_id, slot, question_id, deadline)
-     values ('aaaaaaaa-0000-0000-0000-000000000001', 1, 'GEO-0001', now() + interval '20 seconds') $$,
+     values ('aaaaaaaa-0000-0000-0000-000000000001', 1, 'TST-0001', now() + interval '20 seconds') $$,
   '23505', null, 'one guess per slot'
 );
 select throws_ok(
   $$ insert into public.guesses (run_id, slot, question_id, deadline)
-     values ('aaaaaaaa-0000-0000-0000-000000000001', 2, 'GEO-0002', now() + interval '20 seconds') $$,
+     values ('aaaaaaaa-0000-0000-0000-000000000001', 2, 'TST-0002', now() + interval '20 seconds') $$,
   '23514', null, 'a guess must be for the scheduled question'
 );
 insert into public.initials_blocklist values ('ZZZ');
