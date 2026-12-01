@@ -54,7 +54,7 @@ jobs:
         # The CLI targets the local stack by default; --remote points it at staging.
         run: supabase db push --remote="$PROJECT_REF" --password="$SUPABASE_DB_PASSWORD" --include-all --yes
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
