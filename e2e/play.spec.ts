@@ -47,6 +47,14 @@ async function mockApi(page: Page, opts: { answer: number }) {
         safeCount: 17_126,
         rank: busted ? null : 4_000,
         offBy: busted ? "36% over" : "15% under",
+        points: busted ? 0 : 74,
+        pointsExact: busted ? 0 : 74.37,
+        hill: {
+          density: Array.from({ length: 96 }, (_, i) => Math.exp(-(((i - 60) / 18) ** 2))),
+          answerAt: 0.7,
+          youAt: busted ? 0.8 : 0.6,
+          wentOver: 25,
+        },
         ghosts: Array.from({ length: 140 }, (_, i) => 1500 + i * 40),
         span: opts.answer * 0.25,
       },
@@ -79,6 +87,7 @@ test("a safe guess plays the reveal and shows the result", async ({ page }) => {
   await expect(result).toContainText("STILL STANDING");
   await expect(result).toContainText("YOU BEAT 74% OF TODAY'S CROWD");
   expect(sent()).toMatchObject({ value: 5000, token: "test-ticket-0123456789" });
+  await expect(page.getByTestId("score")).toHaveText("SCORE 74", { timeout: 5_000 });
 
   await page.getByRole("button", { name: "NEXT QUESTION" }).click();
   await expect(page.getByText("Q 2/5")).toBeVisible();
@@ -93,6 +102,7 @@ test("a guess over the answer falls", async ({ page }) => {
   await expect(result).toBeVisible({ timeout: 15_000 });
   await expect(result).toContainText("YOU FELL");
   await expect(result).toContainText("OVER THE EDGE BEATS NOBODY.");
+  await expect(page.getByTestId("score")).toHaveText("SCORE 0");
 });
 
 test("the answer is not on the page before the guess locks", async ({ page }) => {

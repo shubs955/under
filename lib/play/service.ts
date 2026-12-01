@@ -9,7 +9,8 @@ import {
 import { dayNumber } from "@/game/day";
 import { offBy } from "@/game/format";
 import { difficultySpread, isLinear, type QuestionFacts } from "@/game/question";
-import { scoreGuess } from "@/game/score";
+import { questionPoints, scoreGuess } from "@/game/score";
+import { crowdHill } from "@/game/hill";
 import { crowdSample, SEED_CROWD_SIZE, SEED_MODEL_VERSION, seedCrowd } from "@/game/seed";
 import { readTicket, signTicket } from "./token";
 
@@ -110,7 +111,12 @@ export async function guess(
 
   const crowd = crowdFor(q);
   const s = scoreGuess(crowd, q.answer, value);
+  const pts = questionPoints(s);
+  const span = revealSpan(q);
   return {
+    points: pts.shown,
+    pointsExact: Math.round(pts.exact * 1000) / 1000,
+    hill: crowdHill(crowd, q.answer, value, q.scale, span),
     answer: q.answer,
     value,
     busted: s.busted,
@@ -120,6 +126,6 @@ export async function guess(
     rank: s.rank,
     offBy: offBy(value, q.answer, q),
     ghosts: crowdSample(crowd, GHOST_COUNT),
-    span: revealSpan(q),
+    span,
   };
 }

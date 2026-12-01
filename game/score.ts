@@ -56,3 +56,21 @@ export function scoreGuess(crowd: ArrayLike<number>, answer: number, guess: numb
     rank: 1 + safeCount - countAtMost(crowd, g),
   };
 }
+
+/**
+ * Points for one question: the share of the crowd beaten, 0 to 100. A bust or
+ * a timeout scores 0. `exact` is kept for ranking; players see `shown`, and a
+ * day's displayed total is the sum of the shown points (so the numbers on
+ * screen always add up). Ties on the displayed total are broken by the exact
+ * total.
+ */
+export const MAX_POINTS = 100;
+
+export function questionPoints(s: Pick<GuessScore, "beat" | "crowdSize" | "busted">): {
+  exact: number;
+  shown: number;
+} {
+  if (s.busted || s.crowdSize === 0) return { exact: 0, shown: 0 };
+  const exact = (MAX_POINTS * s.beat) / s.crowdSize;
+  return { exact, shown: Math.round(exact) };
+}

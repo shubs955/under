@@ -39,6 +39,9 @@ describe("play service", () => {
     expect(r).toMatchObject({ answer: 8849, busted: false, offBy: "10% under", crowdSize: 22_859 });
     expect(r.beat).toBeGreaterThan(0);
     expect(r.ghosts).toHaveLength(140);
+    expect(r.points).toBe(Math.round((100 * r.beat) / r.crowdSize));
+    expect(r.hill.density.length).toBeGreaterThan(10);
+    expect(JSON.stringify(r.hill)).not.toContain("8849"); // shape only, no raw values
   });
 
   it("refuses a late guess but accepts one inside the grace window", async () => {

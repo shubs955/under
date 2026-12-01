@@ -6,6 +6,7 @@ import { formatValue, percent } from "@/game/format";
 import { parseGuess } from "@/game/parse";
 import { isLinear, isYear } from "@/game/question";
 import { lockGuess, PlayApiError, showQuestion } from "./api";
+import { CrowdHill } from "./CrowdHill";
 import { LakeScene } from "./scene";
 import styles from "./game.module.css";
 
@@ -49,6 +50,19 @@ export function Game() {
   const [result, setResult] = useState<GuessResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [warn, setWarn] = useState<string | null>(null);
+  const [pixelFont, setPixelFont] = useState("monospace");
+  // Running score: `total` is what the HUD shows (it ticks up); `banked` is the real total.
+  const [total, setTotal] = useState(0);
+  const [banked, setBanked] = useState(0);
+  const [flash, setFlash] = useState<{
+    pts: number;
+    busted: boolean;
+    dx: number;
+    dy: number;
+    key: number;
+  } | null>(null);
+  const [bump, setBump] = useState(false);
+  const scoreRef = useRef<HTMLSpanElement>(null);
 
   const q = show?.question ?? null;
 
@@ -57,6 +71,7 @@ export function Game() {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const pixelFont = getComputedStyle(canvas).getPropertyValue("--font-pixel").trim() || "monospace";
+    setPixelFont(pixelFont);
     const scene = new LakeScene(
       canvas,
       { lake: loadImage("/art/lake.png"), hero: loadImage("/art/hero.png") },
@@ -101,6 +116,11 @@ export function Game() {
     setWarn(null);
     lockingRef.current = false;
     sceneRef.current?.reset();
+    setFlash(null);
+    if (n === 1) {
+      setTotal(0);
+      setBanked(0);
+    }
     try {
       const s = await showQuestion(n);
       offsetRef.current = s.serverNow - Date.now();
@@ -141,7 +161,15 @@ export function Game() {
         const r = await lockGuess({ token: show.token, value });
         setResult(r);
         if (scene) {
-          scene.onSettled = () => setPhase("result");
+          scene.onSettled = () => {
+            setPhase("result");
+            setBanked((b) => b + r.points);
+            // +N pops in the middle of the screen, then flies to the score in the corner.
+            const sr = scoreRef.current?.getBoundingClientRect();
+            const dx = sr ? sr.left + sr.width / 2 - window.innerWidth / 2 : 0;
+            const dy = sr ? sr.top + sr.height / 2 - window.innerHeight / 2 : 0;
+            setFlash({ pts: r.points, busted: r.busted, dx, dy, key: Date.now() });
+          };
           scene.reveal({
             guess: r.value,
             answer: r.answer,
@@ -149,7 +177,10 @@ export function Game() {
             span: r.span,
             answerLabel: formatValue(r.answer, q),
           });
-        } else setPhase("result");
+        } else {
+          setPhase("result");
+          setBanked((b) => b + r.points);
+        }
       } catch (e) {
         setError(e instanceof PlayApiError ? e.message : "Something went wrong locking your guess.");
         setPhase("error");
@@ -157,6 +188,34 @@ export function Game() {
     },
     [show, q, typed],
   );
+
+  const flashLanded = useCallback(() => {
+    setFlash(null);
+    setBump(true);
+  }, []);
+
+  // Tick the HUD score up to the banked total once the flash lands.
+  useEffect(() => {
+    if (total === banked || flash) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches || banked < total) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- snap the score when motion is off or on reset
+      setTotal(banked);
+      return;
+    }
+    const from = total,
+      t0 = performance.now(),
+      dur = 550;
+    let raf = 0;
+    const tick = (now: number) => {
+      const k = Math.min(1, (now - t0) / dur);
+      setTotal(Math.round(from + (banked - from) * k));
+      if (k < 1) raf = requestAnimationFrame(tick);
+      else setBump(false);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when a new total is banked or the flash lands
+  }, [banked, flash]);
 
   // ----- server-synced countdown -----
   useEffect(() => {
@@ -211,16 +270,13 @@ export function Game() {
   const canLock = phase === "guess" && typed.replace(/[-.]/g, "") !== "";
 
   // ----- result copy -----
-  let outcome = "",
-    beatLine = "";
+  let outcome = "";
   if (result && q) {
     const you = result.value === null ? null : formatValue(result.value, q);
-    if (result.value === null) outcome = "TIME RAN OUT. NO GUESS, NO SCORE.";
-    else if (result.busted) outcome = `YOU: ${you}. YOU FELL! ${result.offBy.toUpperCase()}.`;
-    else outcome = `YOU: ${you}. STILL STANDING! ${result.offBy.toUpperCase()}.`;
-    beatLine = result.busted
-      ? "OVER THE EDGE BEATS NOBODY."
-      : `YOU BEAT ${percent(result.beat, result.crowdSize)}% OF TODAY'S CROWD.`;
+    if (result.value === null) outcome = "TIME RAN OUT. NO GUESS, NO POINTS.";
+    else if (result.busted) outcome = `YOU: ${you}. YOU FELL! OVER THE EDGE BEATS NOBODY.`;
+    else
+      outcome = `YOU: ${you}. STILL STANDING! YOU BEAT ${percent(result.beat, result.crowdSize)}% OF TODAY'S CROWD.`;
   }
   const last = show ? slot >= show.slots : false;
 
@@ -239,7 +295,11 @@ export function Game() {
           <b>Under</b>
         </div>
         <div className={styles.status}>
-          {show ? `Q ${slot}/${show.slots}` : " "}
+          <span ref={scoreRef} className={`${styles.score} ${bump ? styles.bump : ""}`} data-testid="score">
+            SCORE {total}
+          </span>
+          <br />
+          {show ? `Q ${slot}/${show.slots}` : "\u00a0"}
           <br />
           <span className={phase === "guess" && left <= 5 ? styles.low : styles.time}>
             TIME {phase === "guess" ? left : phase === "loading" ? "--" : 0}
@@ -256,21 +316,25 @@ export function Game() {
         </div>
       ) : phase === "result" && result && q ? (
         <div className={`${styles.box} ${styles.result}`} data-testid="result">
-          <div className={styles.kicker}>THE EDGE WAS AT</div>
-          <div className={styles.answer}>
-            {formatValue(result.answer, q)}
-            {unitLabel ? ` ${unitLabel}` : ""}
+          <div className={styles.colA}>
+            <div className={styles.kicker}>THE EDGE WAS AT</div>
+            <div className={styles.answer}>
+              {formatValue(result.answer, q)}
+              {unitLabel ? ` ${unitLabel}` : ""}
+            </div>
+            <div className={`${styles.outcome} ${result.busted ? styles.bust : ""}`}>{outcome}</div>
+            <button
+              type="button"
+              className={styles.next}
+              onClick={() => void load(last ? 1 : slot + 1)}
+              autoFocus
+            >
+              {last ? "PLAY AGAIN" : "NEXT QUESTION"}
+            </button>
           </div>
-          <div className={`${styles.outcome} ${result.busted ? styles.bust : ""}`}>{outcome}</div>
-          <div className={styles.beat}>{beatLine}</div>
-          <button
-            type="button"
-            className={styles.next}
-            onClick={() => void load(last ? 1 : slot + 1)}
-            autoFocus
-          >
-            {last ? "PLAY AGAIN" : "NEXT QUESTION"}
-          </button>
+          <div className={styles.colB}>
+            <CrowdHill hill={result.hill} busted={result.busted} pixelFont={pixelFont} />
+          </div>
         </div>
       ) : q ? (
         <div className={`${styles.box} ${styles.question}`} data-testid="question">
@@ -278,9 +342,21 @@ export function Game() {
         </div>
       ) : null}
 
+      {flash ? (
+        <div
+          key={flash.key}
+          className={`${styles.flash} ${flash.busted ? styles.flashBust : ""}`}
+          style={{ "--dx": `${flash.dx}px`, "--dy": `${flash.dy}px` } as React.CSSProperties}
+          onAnimationEnd={flashLanded}
+          aria-hidden="true"
+        >
+          +{flash.pts}
+        </div>
+      ) : null}
+
       <div className={styles.srOnly} aria-live="polite">
         {phase === "result" && result
-          ? `The answer was ${formatValue(result.answer, q ?? undefined)}. ${outcome} ${beatLine}`
+          ? `The answer was ${formatValue(result.answer, q ?? undefined)}. ${outcome} Plus ${result.points} points, total ${banked}.`
           : ""}
       </div>
 
