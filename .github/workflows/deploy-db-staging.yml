@@ -45,15 +45,14 @@ jobs:
 
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.4.0 # pinned: same as package.json, so CI and local behave alike
 
       - name: Apply migrations
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_STAGING_DB_PASSWORD }}
-        run: |
-          supabase link --project-ref "$PROJECT_REF"
-          supabase db push --include-all
+        # The CLI targets the local stack by default; --remote points it at staging.
+        run: supabase db push --remote="$PROJECT_REF" --password="$SUPABASE_DB_PASSWORD" --include-all --yes
 
       - uses: actions/setup-node@v4
         with:
