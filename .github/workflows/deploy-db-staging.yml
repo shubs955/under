@@ -1,0 +1,68 @@
+name: Deploy database (staging)
+
+# Applies new migrations to the staging Supabase project and reloads the
+# question bank. Runs when either changes on main, or by hand from the
+# Actions tab ("Run workflow").
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - supabase/migrations/**
+      - data/**
+      - scripts/load-bank.ts
+      - .github/workflows/deploy-db-staging.yml
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-db-staging
+  cancel-in-progress: false # never interrupt a migration
+
+permissions:
+  contents: read
+
+env:
+  PROJECT_REF: komrqpeojbkhcdlrnxbf
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secrets are set
+        env:
+          A: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          B: ${{ secrets.SUPABASE_STAGING_DB_PASSWORD }}
+          C: ${{ secrets.SUPABASE_STAGING_SECRET_KEY }}
+        run: |
+          missing=0
+          [ -n "$A" ] || { echo "::error::Missing secret SUPABASE_ACCESS_TOKEN"; missing=1; }
+          [ -n "$B" ] || { echo "::error::Missing secret SUPABASE_STAGING_DB_PASSWORD"; missing=1; }
+          [ -n "$C" ] || { echo "::error::Missing secret SUPABASE_STAGING_SECRET_KEY"; missing=1; }
+          exit $missing
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Apply migrations
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_STAGING_DB_PASSWORD }}
+        run: |
+          supabase link --project-ref "$PROJECT_REF"
+          supabase db push --include-all
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+
+      - name: Load question bank
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://${{ env.PROJECT_REF }}.supabase.co
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_STAGING_SECRET_KEY }}
+        run: npm run bank:load

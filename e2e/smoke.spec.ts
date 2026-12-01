@@ -13,10 +13,13 @@ test("home page loads and fits the screen", async ({ page }) => {
 
 test("health endpoint answers", async ({ request }) => {
   const res = await request.get("/api/v1/health");
-  expect(res.ok()).toBe(true);
+  // 503 is a valid answer when a configured database is down; this test only
+  // checks that the endpoint itself works and reports the database state.
+  expect([200, 503]).toContain(res.status());
   const body = await res.json();
-  expect(body.ok).toBe(true);
   expect(typeof body.day).toBe("number");
+  expect(["ok", "error", "not_configured"]).toContain(body.db.status);
+  expect(res.headers()["cache-control"]).toContain("no-store");
 });
 
 test("security headers are set", async ({ request }) => {
