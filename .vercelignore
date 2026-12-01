@@ -1,0 +1,6 @@
+# Offline tools, not part of the deployed app
+scripts/build-bank
+e2e
+load
+docs
+supabase/tests
