@@ -1,36 +1,52 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Under
 
-## Getting Started
+A daily guessing game at [playunder.io](https://playunder.io). Every answer is a number: get as close as you can without going over. Five questions a day, 20 seconds each, scored against the day's crowd.
 
-First, run the development server:
+The full design lives in the architecture doc (Claude Docs: "Under: system architecture"). This README covers running the code.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Stack
+
+Next.js 16 (App Router, TypeScript) on Vercel · Supabase (Postgres, anonymous sessions) · Sentry · GitHub Actions. DNS at Cloudflare.
+
+## Layout
+
+```
+game/        pure TypeScript game logic: no React, no database. Unit-tested.
+app/         Next.js pages and API routes (api/v1/...)
+lib/         env validation, Supabase clients, shared server code
+supabase/    migrations (schema + row-level security) and pgTAP tests
+scripts/     question bank builder (Python) and the loader
+data/        the built question bank and schedule
+e2e/         Playwright tests on iPhone, Android and desktop sizes
+docs/adr/    short records of big technical decisions
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Run it locally
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Needs Node 22 and Docker.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm install
+npm run db:start                   # local Supabase in Docker, applies migrations
+npx supabase status -o env         # copy the URL and keys into .env.local (see .env.example)
+npm run bank:load                  # load 2,665 questions and the 533-day schedule
+npm run dev                        # http://localhost:3000
+```
 
-## Learn More
+## Checks
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm run check        # format, lint, types, unit tests
+npm run db:test      # database constraints and row-level security (pgTAP)
+npm run test:e2e     # Playwright on phone and desktop sizes
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+CI runs all three on every pull request. `main` is protected; every PR gets a Vercel preview link to try on a phone.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Rules worth knowing
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- **Answers never reach the browser before a guess locks.** The `questions` table is unreadable by clients; only server routes using the secret key can read it.
+- **`game/` imports nothing from React or Supabase**, so scoring runs and tests anywhere.
+- **Time comes from the server.** A game day starts at midnight America/New_York (`game/day.ts`).
+- **Seeds are deterministic.** `game/rng.ts` has golden tests; changing seed output needs a new model version.
+- Schema changes go in a new migration file (`npx supabase migration new <name>`), never by editing an old one.

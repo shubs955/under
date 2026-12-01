@@ -1,0 +1,13 @@
+.next
+node_modules
+coverage
+playwright-report
+test-results
+package-lock.json
+supabase/.temp
+supabase/.branches
+data/*.json
+data/*.csv
+scripts/build-bank
+lib/supabase/database.types.ts
+AGENTS.md

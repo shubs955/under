@@ -39,3 +39,18 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# keep the template
+!.env.example
+
+# test output
+/playwright-report
+/test-results
+/blob-report
+
+# supabase local state
+supabase/.temp
+supabase/.branches
+
+# python
+__pycache__/

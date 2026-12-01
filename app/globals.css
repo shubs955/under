@@ -1,26 +1,65 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * Design tokens. Placeholder values: the real visual identity is set in the
+ * phase 2 design pass. Every screen reads from these, never raw values.
+ */
+@theme {
+  /* color */
+  --color-ink: #10131a;
+  --color-paper: #f6f3ec;
+  --color-accent: #ff5a36; /* the "bust" line */
+  --color-safe: #1f8a5b;
+  --color-muted: #7a7f8c;
+
+  /* type */
+  --font-display: var(--font-display-face), ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-body-face), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* shape */
+  --radius-card: 1.25rem;
+  --radius-pill: 999px;
+
+  /* motion (used by Motion springs and CSS transitions) */
+  --ease-snap: cubic-bezier(0.2, 0.9, 0.1, 1);
+  --duration-quick: 140ms;
+  --duration-reveal: 600ms;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+:root {
+  color-scheme: light dark;
+  --bg: var(--color-paper);
+  --fg: var(--color-ink);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --bg: var(--color-ink);
+    --fg: var(--color-paper);
   }
 }
 
+html,
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  min-height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
