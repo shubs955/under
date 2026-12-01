@@ -1,0 +1,338 @@
+/* The game screen. Pixel-arcade styling; sizes follow the design canvas boards. */
+
+.root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #7fc3ec;
+  color: #fcfcfc;
+  font-family: var(--font-pixel), monospace;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.hud {
+  position: absolute;
+  left: calc(16px + env(safe-area-inset-left));
+  right: calc(16px + env(safe-area-inset-right));
+  top: calc(22px + env(safe-area-inset-top));
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  pointer-events: none;
+}
+
+.logo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.logo i {
+  display: block;
+  height: 9px;
+  width: 84px;
+  background: #f8d800;
+}
+.logo b {
+  font-family: var(--font-wide), sans-serif;
+  font-size: 45px;
+  font-weight: 800;
+  font-stretch: 118%;
+  letter-spacing: -0.03em;
+  line-height: 0.95;
+  text-shadow: 4px 4px 0 #1a1a2e;
+}
+
+.status {
+  font-size: 20px;
+  line-height: 1.8;
+  text-align: right;
+  text-shadow: 3px 3px 0 #1a1a2e;
+}
+.low {
+  color: #ff7a9c;
+}
+.time {
+  color: #f8d800;
+}
+
+.box {
+  position: absolute;
+  left: calc(14px + env(safe-area-inset-left));
+  right: calc(14px + env(safe-area-inset-right));
+  top: calc(84px + env(safe-area-inset-top) + 24px);
+  background: #1a1a2e;
+  border: 4px solid #fcfcfc;
+  padding: 12px;
+  font-size: 12px;
+  line-height: 1.75;
+}
+.question {
+  text-transform: uppercase;
+  text-wrap: pretty;
+}
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 12px;
+}
+.kicker {
+  font-size: 9px;
+  color: #bcbcbc;
+}
+.answer {
+  font-size: 26px;
+  color: #e40058;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.outcome {
+  font-size: 11px;
+  line-height: 1.7;
+  color: #f8d800;
+}
+.outcome.bust {
+  color: #ff7a9c;
+}
+.beat {
+  font-size: 10px;
+  line-height: 1.7;
+}
+
+/* buttons */
+.key,
+.lock,
+.next {
+  border: 0;
+  font-family: var(--font-pixel), monospace;
+  color: #fcfcfc;
+  cursor: pointer;
+}
+.key {
+  height: 36px;
+  background: #3c3c64;
+  box-shadow:
+    inset -4px -4px 0 #24243c,
+    inset 4px 4px 0 #5a5a8c;
+  font-size: 14px;
+}
+.key:active {
+  box-shadow:
+    inset 4px 4px 0 #24243c,
+    inset -4px -4px 0 #5a5a8c;
+}
+.lock {
+  height: 50px;
+  background: #e40058;
+  box-shadow:
+    inset -5px -5px 0 #a00040,
+    inset 5px 5px 0 #fc74b4;
+  font-size: 14px;
+}
+.lock:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.next {
+  height: 48px;
+  margin-top: 2px;
+  background: #00a800;
+  box-shadow:
+    inset -4px -4px 0 #006800,
+    inset 4px 4px 0 #58d854;
+  font-size: 12px;
+}
+.key:focus-visible,
+.lock:focus-visible,
+.next:focus-visible {
+  outline: 3px solid #f8d800;
+  outline-offset: 2px;
+}
+
+/* phone: number pad panel */
+.pad {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(314px + env(safe-area-inset-bottom));
+  background: #1a1a2e;
+  border-top: 4px solid #fcfcfc;
+  padding: 10px calc(14px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom))
+    calc(14px + env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: transform 0.28s cubic-bezier(0.5, 0, 0.75, 0);
+}
+.away {
+  transform: translateY(110%);
+}
+.readout {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  border: 4px solid #fcfcfc;
+  padding: 8px 10px;
+  height: 52px;
+}
+.readout output {
+  flex: 1;
+  min-width: 0;
+  font-size: 24px;
+  color: #f8d800;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.unit {
+  font-size: 10px;
+  color: #bcbcbc;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.keys {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+/* laptop: typing bar */
+.bar {
+  position: absolute;
+  left: 50%;
+  bottom: 56px;
+  width: min(600px, calc(100% - 32px));
+  transform: translateX(-50%);
+  background: #1a1a2e;
+  border: 4px solid #fcfcfc;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition:
+    transform 0.28s cubic-bezier(0.5, 0, 0.75, 0),
+    opacity 0.28s;
+}
+.bar.away {
+  transform: translate(-50%, 40px);
+  opacity: 0;
+  pointer-events: none;
+}
+.bar label {
+  font-size: 10px;
+  color: #bcbcbc;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.field {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  border: 4px solid #fcfcfc;
+  padding: 8px 12px;
+}
+.field input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-family: var(--font-pixel), monospace;
+  font-size: 28px;
+  color: #f8d800;
+  caret-color: #f8d800;
+  padding: 0;
+}
+.bar .lock {
+  flex: none;
+  height: 60px;
+  padding: 0 22px;
+  font-size: 13px;
+}
+.hint {
+  font-size: 9px;
+  line-height: 1.8;
+  color: #bcbcbc;
+  text-align: center;
+}
+.hint b {
+  color: #fcfcfc;
+  font-weight: inherit;
+}
+.warn {
+  color: #ff7a9c;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Phones: the result sits where the number pad was, so the flag and answer stay in view. */
+@media (max-width: 699px) {
+  .result {
+    top: auto;
+    bottom: calc(20px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Short phones: a compact number pad (273 px tall; see padHeight in Game.tsx). */
+@media (max-width: 699px) and (max-height: 759px) {
+  .pad {
+    height: calc(273px + env(safe-area-inset-bottom));
+    gap: 8px;
+  }
+  .readout {
+    height: 44px;
+    padding: 6px 10px;
+  }
+  .readout output {
+    font-size: 20px;
+  }
+  .keys {
+    gap: 5px;
+  }
+  .key {
+    height: 30px;
+  }
+  .pad .lock {
+    height: 44px;
+  }
+}
+
+@media (min-width: 700px) {
+  .hud {
+    left: 40px;
+    right: 40px;
+  }
+  .box {
+    left: 50%;
+    right: auto;
+    width: min(600px, calc(100% - 80px));
+    transform: translateX(-50%);
+    top: 96px;
+    font-size: 15px;
+  }
+}

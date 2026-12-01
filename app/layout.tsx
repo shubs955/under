@@ -1,10 +1,18 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Space_Grotesk } from "next/font/google";
+import { Archivo, Inter, Press_Start_2P, Space_Grotesk } from "next/font/google";
 import { siteUrl } from "@/lib/site-url";
 import "./globals.css";
 
 const display = Space_Grotesk({ variable: "--font-display-face", subsets: ["latin"], display: "swap" });
 const body = Inter({ variable: "--font-body-face", subsets: ["latin"], display: "swap" });
+// The game screen: an arcade pixel face, and a wide Archivo for the wordmark.
+const pixel = Press_Start_2P({
+  variable: "--font-pixel",
+  weight: "400",
+  subsets: ["latin"],
+  display: "block",
+});
+const wide = Archivo({ variable: "--font-wide", subsets: ["latin"], axes: ["wdth"], display: "swap" });
 
 export const metadata: Metadata = {
   metadataBase: siteUrl(),
@@ -33,7 +41,10 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${display.variable} ${body.variable} antialiased`}>
+    <html
+      lang="en"
+      className={`${display.variable} ${body.variable} ${pixel.variable} ${wide.variable} antialiased`}
+    >
       <body>{children}</body>
     </html>
   );
