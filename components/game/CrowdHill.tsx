@@ -54,7 +54,8 @@ export function CrowdHill({
       // The hill fills the box: chunkier pixels and a bigger character when there's room.
       const P = H >= 160 ? 6 : 4,
         u = P / 4;
-      const TOP = H - 14 - Math.round(36 * u); // room for the caption and for you and the flag above the peak
+      const CAP = 12; // caption text size, CSS px
+      const TOP = H - (CAP + 8) - Math.round(36 * u); // room for the caption and for you and the flag above the peak
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.imageSmoothingEnabled = false;
       g.clearRect(0, 0, cw, H);
@@ -139,7 +140,7 @@ export function CrowdHill({
         }
       }
 
-      g.font = `8px ${pixelFont}`;
+      g.font = `${CAP}px ${pixelFont}`;
       g.textBaseline = "top";
       g.fillStyle = "#bcbcbc";
       g.fillText("THE CROWD", 0, 2);
