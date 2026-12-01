@@ -1,0 +1,69 @@
+import { z } from "zod";
+
+/**
+ * The play API contract, shared by the browser and the server so the two
+ * can't drift apart. Answers appear only in GuessResponse.
+ */
+
+export const QUESTION_SECONDS = 20;
+/** Network grace after the deadline before a guess is refused. */
+export const GRACE_MS = 1500;
+/** How many crowd guesses the reveal shows as ghosts. */
+export const GHOST_COUNT = 140;
+
+export const ShowRequest = z.object({ slot: z.number().int().min(1).max(5) });
+export type ShowRequest = z.infer<typeof ShowRequest>;
+
+export const PublicQuestion = z.object({
+  id: z.string(),
+  text: z.string(),
+  short: z.string().nullable(),
+  topic: z.string(),
+  unit: z.string().nullable(),
+  scale: z.enum(["log", "linear"]),
+  difficulty: z.number().int().min(1).max(5),
+});
+export type PublicQuestion = z.infer<typeof PublicQuestion>;
+
+export const ShowResponse = z.object({
+  day: z.number().int(),
+  slot: z.number().int(),
+  slots: z.number().int(),
+  question: PublicQuestion,
+  /** Signed, opaque. Carries the question and deadline back to /guess. */
+  token: z.string(),
+  /** Epoch ms, server clock. */
+  deadline: z.number(),
+  serverNow: z.number(),
+});
+export type ShowResponse = z.infer<typeof ShowResponse>;
+
+export const GuessRequest = z.object({
+  token: z.string().min(10).max(2000),
+  /** null = the timer ran out with nothing locked. */
+  value: z.number().finite().nullable(),
+});
+export type GuessRequest = z.infer<typeof GuessRequest>;
+
+export const GuessResponse = z.object({
+  answer: z.number(),
+  value: z.number().nullable(),
+  busted: z.boolean(),
+  beat: z.number().int(),
+  crowdSize: z.number().int(),
+  safeCount: z.number().int(),
+  rank: z.number().int().nullable(),
+  /** "12% under", "3 years late", "exact". */
+  offBy: z.string(),
+  /** A sample of the crowd's guesses, for the ghosts. */
+  ghosts: z.array(z.number()),
+  /** Half-width of the reveal's view around the answer, in the answer's unit. */
+  span: z.number().positive(),
+});
+export type GuessResponse = z.infer<typeof GuessResponse>;
+
+export const ApiError = z.object({
+  error: z.enum(["bad_request", "not_found", "too_late", "unavailable"]),
+  message: z.string(),
+});
+export type ApiError = z.infer<typeof ApiError>;

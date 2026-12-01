@@ -1,0 +1,353 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { GuessResponse, ShowResponse } from "@/game/contract";
+import { formatValue, percent } from "@/game/format";
+import { parseGuess } from "@/game/parse";
+import { isLinear, isYear } from "@/game/question";
+import { lockGuess, PlayApiError, showQuestion } from "./api";
+import { LakeScene } from "./scene";
+import styles from "./game.module.css";
+
+type Phase = "loading" | "guess" | "locked" | "result" | "error";
+
+const WIDE = 700; // px: at or above this, type on the keyboard; below, use the number pad
+const SHORT = 760; // px: phones shorter than this get the compact number pad
+/** Height of the number pad panel; must match game.module.css. */
+const padHeight = (H: number) => (H < SHORT ? 273 : 314);
+
+function loadImage(src: string) {
+  const img = new Image();
+  img.decoding = "async";
+  img.src = src;
+  return img;
+}
+
+/** Digits typed so far, shown with thousands separators. */
+function pretty(raw: string): string {
+  if (!raw) return "";
+  const neg = raw.startsWith("-");
+  const body = neg ? raw.slice(1) : raw;
+  const [int = "", dec] = body.split(".");
+  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return (neg ? "-" : "") + grouped + (dec !== undefined ? "." + dec : "");
+}
+
+export function Game() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const sceneRef = useRef<LakeScene | null>(null);
+  const offsetRef = useRef(0); // server clock minus browser clock, ms
+  const lockingRef = useRef(false);
+
+  const [wide, setWide] = useState(false);
+  const [phase, setPhase] = useState<Phase>("loading");
+  const [slot, setSlot] = useState(1);
+  const [show, setShow] = useState<ShowResponse | null>(null);
+  const [typed, setTyped] = useState("");
+  const [left, setLeft] = useState(20);
+  const [result, setResult] = useState<GuessResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [warn, setWarn] = useState<string | null>(null);
+
+  const q = show?.question ?? null;
+
+  // ----- scene: create once, keep sized to the window, animate every frame -----
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const pixelFont = getComputedStyle(canvas).getPropertyValue("--font-pixel").trim() || "monospace";
+    const scene = new LakeScene(
+      canvas,
+      { lake: loadImage("/art/lake.png"), hero: loadImage("/art/hero.png") },
+      pixelFont,
+    );
+    sceneRef.current = scene;
+
+    const fit = () => {
+      const W = window.innerWidth,
+        H = window.innerHeight;
+      const isWide = W >= WIDE;
+      setWide(isWide);
+      const groundY = isWide ? Math.round(H * 0.7) : Math.max(260, H - padHeight(H) - (H < SHORT ? 48 : 64));
+      scene.resize(W, H, groundY, !isWide);
+    };
+    fit();
+    window.addEventListener("resize", fit);
+
+    let raf = 0,
+      last = 0;
+    const loop = (ts: number) => {
+      // Cap a long frame (tab switch) but let slow phones keep real time.
+      const dt = Math.min(0.1, (ts - (last || ts)) / 1000);
+      last = ts;
+      scene.step(dt);
+      scene.draw(ts / 1000);
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", fit);
+      sceneRef.current = null;
+    };
+  }, []);
+
+  // ----- load a question -----
+  const load = useCallback(async (n: number) => {
+    setPhase("loading");
+    setTyped("");
+    setResult(null);
+    setWarn(null);
+    lockingRef.current = false;
+    sceneRef.current?.reset();
+    try {
+      const s = await showQuestion(n);
+      offsetRef.current = s.serverNow - Date.now();
+      setShow(s);
+      setSlot(n);
+      setLeft(Math.ceil((s.deadline - s.serverNow) / 1000));
+      setPhase("guess");
+    } catch (e) {
+      setError(e instanceof PlayApiError ? e.message : "Something went wrong loading the question.");
+      setPhase("error");
+    }
+  }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the first question loads on mount
+    void load(1);
+  }, [load]);
+
+  useEffect(() => {
+    if (phase === "guess" && wide) inputRef.current?.focus({ preventScroll: true });
+  }, [phase, wide]);
+
+  // ----- lock in -----
+  const lock = useCallback(
+    async (timedOut: boolean) => {
+      if (!show || !q || lockingRef.current) return;
+      const value = parseGuess(typed, q);
+      if (value === null && !timedOut) {
+        setWarn(typed ? "THAT ISN'T A NUMBER YET" : "TYPE A NUMBER FIRST");
+        return;
+      }
+      lockingRef.current = true;
+      setWarn(null);
+      setPhase("locked");
+      const scene = sceneRef.current;
+      scene?.lock(); // the reveal starts now; the answer lands inside it
+      try {
+        const r = await lockGuess({ token: show.token, value });
+        setResult(r);
+        if (scene) {
+          scene.onSettled = () => setPhase("result");
+          scene.reveal({
+            guess: r.value,
+            answer: r.answer,
+            ghosts: r.ghosts,
+            span: r.span,
+            answerLabel: formatValue(r.answer, q),
+          });
+        } else setPhase("result");
+      } catch (e) {
+        setError(e instanceof PlayApiError ? e.message : "Something went wrong locking your guess.");
+        setPhase("error");
+      }
+    },
+    [show, q, typed],
+  );
+
+  // ----- server-synced countdown -----
+  useEffect(() => {
+    if (phase !== "guess" || !show) return;
+    const tick = () => {
+      const ms = show.deadline - (Date.now() + offsetRef.current);
+      const s = Math.max(0, Math.ceil(ms / 1000));
+      setLeft(s);
+      if (ms <= 0) void lock(true);
+    };
+    tick();
+    const id = setInterval(tick, 200);
+    return () => clearInterval(id);
+  }, [phase, show, lock]);
+
+  // ----- input -----
+  const allowNeg = q ? isLinear(q) && !isYear(q) : false;
+  const allowDot = q ? !isYear(q) : true;
+
+  const clean = (s: string) => {
+    let v = s.replace(/,/g, "").replace(allowNeg ? /[^0-9.\-kmKM]/g : /[^0-9.kmKM]/g, "");
+    if (!allowDot) v = v.replace(/\./g, "");
+    return v.slice(0, 12);
+  };
+
+  const press = (k: string) => {
+    if (phase !== "guess") return;
+    setWarn(null);
+    setTyped((t) => {
+      if (k === "del") return t.slice(0, -1);
+      if (k === "C") return "";
+      if (k === "-") return t.startsWith("-") ? t.slice(1) : "-" + t;
+      if (k === ".") return t.includes(".") ? t : (t || "0") + ".";
+      if (t.replace(/[-.]/g, "").length >= 10) return t;
+      return t === "0" ? k : t + k;
+    });
+  };
+
+  const tenthKey = allowNeg
+    ? { k: "-", text: "−", label: "Negative" }
+    : allowDot
+      ? { k: ".", text: ".", label: "Decimal point" }
+      : { k: "C", text: "C", label: "Clear" };
+  const keys = [
+    ...["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((k) => ({ k, text: k, label: k })),
+    tenthKey,
+    { k: "0", text: "0", label: "0" },
+    { k: "del", text: "←", label: "Delete" },
+  ];
+
+  const unitLabel = q && !isYear(q) && q.unit ? q.unit.toUpperCase() : "";
+  const canLock = phase === "guess" && typed.replace(/[-.]/g, "") !== "";
+
+  // ----- result copy -----
+  let outcome = "",
+    beatLine = "";
+  if (result && q) {
+    const you = result.value === null ? null : formatValue(result.value, q);
+    if (result.value === null) outcome = "TIME RAN OUT. NO GUESS, NO SCORE.";
+    else if (result.busted) outcome = `YOU: ${you}. YOU FELL! ${result.offBy.toUpperCase()}.`;
+    else outcome = `YOU: ${you}. STILL STANDING! ${result.offBy.toUpperCase()}.`;
+    beatLine = result.busted
+      ? "OVER THE EDGE BEATS NOBODY."
+      : `YOU BEAT ${percent(result.beat, result.crowdSize)}% OF TODAY'S CROWD.`;
+  }
+  const last = show ? slot >= show.slots : false;
+
+  return (
+    <div className={styles.root}>
+      <canvas
+        ref={canvasRef}
+        className={styles.canvas}
+        role="img"
+        aria-label="Your character on a lakeshore. After you lock in, the ground crumbles from the right up to the answer."
+      />
+
+      <div className={styles.hud}>
+        <div className={styles.logo}>
+          <i />
+          <b>Under</b>
+        </div>
+        <div className={styles.status}>
+          {show ? `Q ${slot}/${show.slots}` : " "}
+          <br />
+          <span className={phase === "guess" && left <= 5 ? styles.low : styles.time}>
+            TIME {phase === "guess" ? left : phase === "loading" ? "--" : 0}
+          </span>
+        </div>
+      </div>
+
+      {phase === "error" ? (
+        <div className={`${styles.box} ${styles.result}`} role="alert">
+          <div className={styles.outcome}>{error?.toUpperCase()}</div>
+          <button type="button" className={styles.next} onClick={() => void load(slot)}>
+            TRY AGAIN
+          </button>
+        </div>
+      ) : phase === "result" && result && q ? (
+        <div className={`${styles.box} ${styles.result}`} data-testid="result">
+          <div className={styles.kicker}>THE EDGE WAS AT</div>
+          <div className={styles.answer}>
+            {formatValue(result.answer, q)}
+            {unitLabel ? ` ${unitLabel}` : ""}
+          </div>
+          <div className={`${styles.outcome} ${result.busted ? styles.bust : ""}`}>{outcome}</div>
+          <div className={styles.beat}>{beatLine}</div>
+          <button
+            type="button"
+            className={styles.next}
+            onClick={() => void load(last ? 1 : slot + 1)}
+            autoFocus
+          >
+            {last ? "PLAY AGAIN" : "NEXT QUESTION"}
+          </button>
+        </div>
+      ) : q ? (
+        <div className={`${styles.box} ${styles.question}`} data-testid="question">
+          {q.text}
+        </div>
+      ) : null}
+
+      <div className={styles.srOnly} aria-live="polite">
+        {phase === "result" && result
+          ? `The answer was ${formatValue(result.answer, q ?? undefined)}. ${outcome} ${beatLine}`
+          : ""}
+      </div>
+
+      {wide ? (
+        <form
+          className={`${styles.bar} ${phase === "guess" ? "" : styles.away}`}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void lock(false);
+          }}
+        >
+          <label htmlFor="guess">YOUR GUESS</label>
+          <div className={styles.row}>
+            <div className={styles.field}>
+              <input
+                id="guess"
+                ref={inputRef}
+                value={pretty(typed)}
+                placeholder="0"
+                onChange={(e) => {
+                  setWarn(null);
+                  setTyped(clean(e.target.value));
+                }}
+                inputMode="decimal"
+                autoComplete="off"
+                spellCheck={false}
+                size={1}
+                disabled={phase !== "guess"}
+              />
+              {unitLabel ? <span className={styles.unit}>{unitLabel}</span> : null}
+            </div>
+            <button type="submit" className={styles.lock} disabled={!canLock}>
+              STOP HERE
+            </button>
+          </div>
+          <div className={`${styles.hint} ${warn ? styles.warn : ""}`}>
+            {warn ?? (
+              <>
+                TYPE A NUMBER · <b>ENTER</b> TO LOCK IT IN
+              </>
+            )}
+          </div>
+        </form>
+      ) : (
+        <div className={`${styles.pad} ${phase === "guess" ? "" : styles.away}`}>
+          <div className={styles.readout}>
+            <output aria-label="Your guess">{pretty(typed) || "0"}</output>
+            {unitLabel ? <span className={styles.unit}>{unitLabel}</span> : null}
+          </div>
+          <div className={styles.keys}>
+            {keys.map((key) => (
+              <button
+                key={key.k}
+                type="button"
+                className={styles.key}
+                aria-label={key.label}
+                onClick={() => press(key.k)}
+              >
+                {key.text}
+              </button>
+            ))}
+          </div>
+          <button type="button" className={styles.lock} disabled={!canLock} onClick={() => void lock(false)}>
+            {warn ?? "STOP HERE"}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
