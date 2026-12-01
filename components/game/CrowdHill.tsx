@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import styles from "./game.module.css";
 import type { GuessResponse } from "@/game/contract";
 
 /**
@@ -10,9 +11,6 @@ import type { GuessResponse } from "@/game/contract";
  * beat you) are drawn in shadow, so the lit ground is what you beat.
  */
 
-const P = 4; // pixel block, CSS px
-const H = 96;
-const TOP = 52; // tallest column, CSS px
 const GROW = 0.7; // seconds for the hill to rise
 
 let heroImg: HTMLImageElement | null = null;
@@ -47,18 +45,23 @@ export function CrowdHill({
     const draw = (now: number) => {
       const t = (now - t0) / 1000;
       const dpr = Math.min(3, window.devicePixelRatio || 1);
-      const cw = el.clientWidth;
-      if (cw && el.width !== Math.round(cw * dpr)) {
+      const cw = el.clientWidth,
+        H = el.clientHeight || 96;
+      if (cw && (el.width !== Math.round(cw * dpr) || el.height !== Math.round(H * dpr))) {
         el.width = Math.round(cw * dpr);
-        el.height = H * dpr;
+        el.height = Math.round(H * dpr);
       }
+      // The hill fills the box: chunkier pixels and a bigger character when there's room.
+      const P = H >= 160 ? 6 : 4,
+        u = P / 4;
+      const TOP = H - 14 - Math.round(36 * u); // room for the caption and for you and the flag above the peak
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.imageSmoothingEnabled = false;
       g.clearRect(0, 0, cw, H);
       const k = still ? 1 : Math.min(1, t / GROW);
       const e = 1 - Math.pow(1 - k, 3);
       const cols = Math.max(1, Math.floor(cw / P));
-      const base = H - 4;
+      const base = H;
       const d = hill.density;
       const hAt = (c: number) => {
         const v = d[Math.min(d.length - 1, Math.max(0, Math.floor(((c + 0.5) / cols) * d.length)))] ?? 0;
@@ -110,12 +113,14 @@ export function CrowdHill({
       // the flag on the answer
       const fx = ax * P,
         fy = base - Math.max(hAt(ax - 1), hAt(ax));
+      const fh = Math.round(26 * u),
+        fp = Math.round(4 * u);
       g.fillStyle = "#fcfcfc";
-      g.fillRect(fx - 1, fy - 26, 2, 26);
+      g.fillRect(fx - 1, fy - fh, 2, fh);
       g.fillStyle = "#e40058";
-      g.fillRect(fx + 1, fy - 26, 10, 4);
-      g.fillRect(fx + 1, fy - 22, 6, 4);
-      g.fillRect(fx + 1, fy - 18, 2, 4);
+      g.fillRect(fx + 1, fy - fh, 10 * u, fp);
+      g.fillRect(fx + 1, fy - fh + fp, 6 * u, fp);
+      g.fillRect(fx + 1, fy - fh + 2 * fp, 2 * u, fp);
 
       // you
       if (yx !== null) {
@@ -123,14 +128,14 @@ export function CrowdHill({
           py = base - hAt(yx);
         const img = hero();
         if (!busted && img) {
-          const w = 16 * 0.7,
-            ht = 45 * 0.7;
+          const w = 16 * 0.7 * u,
+            ht = 45 * 0.7 * u;
           g.drawImage(img, 62, 2, 16, 45, px - w / 2, py - ht, w, ht);
         } else {
           const bob = still ? 0 : Math.round(Math.sin(t * 5) * 2);
           g.fillStyle = "#f8d800";
-          g.fillRect(px - 4, py - 14 + bob, 8, 4);
-          g.fillRect(px - 2, py - 10 + bob, 4, 4);
+          g.fillRect(px - 4 * u, py - 14 * u + bob, 8 * u, 4 * u);
+          g.fillRect(px - 2 * u, py - 10 * u + bob, 4 * u, 4 * u);
         }
       }
 
@@ -152,7 +157,7 @@ export function CrowdHill({
   return (
     <canvas
       ref={ref}
-      style={{ display: "block", width: "100%", height: H, imageRendering: "pixelated" }}
+      className={styles.hill}
       role="img"
       aria-label={`How the crowd guessed. ${hill.wentOver}% went over the answer.`}
     />

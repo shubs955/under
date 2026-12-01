@@ -80,7 +80,7 @@
 .flash {
   position: absolute;
   left: 50%;
-  top: 50%;
+  top: 28%; /* above the character's head; keep in step with FLASH_Y in Game.tsx */
   z-index: 5;
   font-size: 56px;
   color: #f8d800;
@@ -342,6 +342,13 @@
   color: #ff7a9c;
 }
 
+.hill {
+  display: block;
+  width: 100%;
+  height: 96px;
+  image-rendering: pixelated;
+}
+
 .srOnly {
   position: absolute;
   width: 1px;
@@ -410,9 +417,14 @@
   .colB {
     display: flex;
     flex-direction: column;
-    justify-content: center;
     flex: 1;
     min-width: 0;
+  }
+  /* The hill runs the full height of the box, top and bottom lined up with the left column. */
+  .colB .hill {
+    flex: 1 1 0; /* height 0 + grow: the canvas never pushes the box taller than the left column */
+    height: 0;
+    min-height: 120px;
   }
   .box {
     left: 50%;

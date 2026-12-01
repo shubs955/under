@@ -13,6 +13,8 @@ import styles from "./game.module.css";
 type Phase = "loading" | "guess" | "locked" | "result" | "error";
 
 const WIDE = 700; // px: at or above this, type on the keyboard; below, use the number pad
+/** Where the +points flash appears, as a share of screen height (matches .flash in the CSS). */
+const FLASH_Y = 0.28;
 const SHORT = 760; // px: phones shorter than this get the compact number pad
 /** Height of the number pad panel; must match game.module.css. */
 const padHeight = (H: number) => (H < SHORT ? 273 : 314);
@@ -164,10 +166,10 @@ export function Game() {
           scene.onSettled = () => {
             setPhase("result");
             setBanked((b) => b + r.points);
-            // +N pops in the middle of the screen, then flies to the score in the corner.
+            // +N pops up above the character, then flies to the score in the corner.
             const sr = scoreRef.current?.getBoundingClientRect();
             const dx = sr ? sr.left + sr.width / 2 - window.innerWidth / 2 : 0;
-            const dy = sr ? sr.top + sr.height / 2 - window.innerHeight / 2 : 0;
+            const dy = sr ? sr.top + sr.height / 2 - window.innerHeight * FLASH_Y : 0;
             setFlash({ pts: r.points, busted: r.busted, dx, dy, key: Date.now() });
           };
           scene.reveal({
