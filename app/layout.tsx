@@ -1,14 +1,13 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Space_Grotesk } from "next/font/google";
+import { siteUrl } from "@/lib/site-url";
 import "./globals.css";
 
 const display = Space_Grotesk({ variable: "--font-display-face", subsets: ["latin"], display: "swap" });
 const body = Inter({ variable: "--font-body-face", subsets: ["latin"], display: "swap" });
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
-
 export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
+  metadataBase: siteUrl(),
   title: { default: "Under", template: "%s · Under" },
   description: "A daily guessing game. Get as close as you can without going over.",
   applicationName: "Under",
