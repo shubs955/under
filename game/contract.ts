@@ -55,6 +55,16 @@ export const GuessResponse = z.object({
   rank: z.number().int().nullable(),
   /** "12% under", "3 years late", "exact". */
   offBy: z.string(),
+  /** Points for this question: share of the crowd beaten, 0..100. `points` is what players see. */
+  points: z.number().int().min(0).max(100),
+  pointsExact: z.number().min(0).max(100),
+  /** The crowd's shape for the result box (no raw guesses). */
+  hill: z.object({
+    density: z.array(z.number().min(0).max(1)),
+    answerAt: z.number().min(0).max(1),
+    youAt: z.number().min(0).max(1).nullable(),
+    wentOver: z.number().int().min(0).max(100),
+  }),
   /** A sample of the crowd's guesses, for the ghosts. */
   ghosts: z.array(z.number()),
   /** Half-width of the reveal's view around the answer, in the answer's unit. */

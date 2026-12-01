@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { countAtMost, countBelow, scoreGuess } from "./score";
+import { countAtMost, countBelow, questionPoints, scoreGuess } from "./score";
 
 const sortedArr = fc
   .array(fc.integer({ min: -1000, max: 1000 }), { maxLength: 200 })
@@ -73,6 +73,29 @@ describe("scoreGuess", () => {
             s2 = scoreGuess(a, ans, g2);
           expect(s2.beat).toBeGreaterThanOrEqual(s1.beat);
           expect(s2.rank!).toBeLessThanOrEqual(s1.rank!);
+        },
+      ),
+    );
+  });
+});
+
+describe("questionPoints", () => {
+  it("is the share of the crowd beaten, 0 to 100", () => {
+    expect(questionPoints({ busted: false, beat: 33, crowdSize: 100 })).toEqual({ exact: 33, shown: 33 });
+    expect(questionPoints({ busted: false, beat: 2, crowdSize: 3 }).shown).toBe(67);
+    expect(questionPoints({ busted: true, beat: 0, crowdSize: 100 })).toEqual({ exact: 0, shown: 0 });
+    expect(questionPoints({ busted: false, beat: 100, crowdSize: 100 }).shown).toBe(100);
+  });
+  it("always lands between 0 and 100", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 1e6 }),
+        fc.double({ min: 0, max: 1, noNaN: true }),
+        fc.boolean(),
+        (n, f, b) => {
+          const p = questionPoints({ busted: b, beat: Math.floor(f * n), crowdSize: n });
+          expect(p.shown).toBeGreaterThanOrEqual(0);
+          expect(p.shown).toBeLessThanOrEqual(100);
         },
       ),
     );

@@ -61,6 +61,63 @@
 .low {
   color: #ff7a9c;
 }
+.score {
+  display: inline-block;
+  color: #fcfcfc;
+  transform-origin: right center;
+}
+.bump {
+  color: #f8d800;
+  animation: bump 0.18s steps(2) infinite alternate;
+}
+@keyframes bump {
+  to {
+    transform: scale(1.12);
+  }
+}
+
+/* +N points: pops in the middle, holds, then flies into the score in the corner. */
+.flash {
+  position: absolute;
+  left: 50%;
+  top: 28%; /* above the character's head; keep in step with FLASH_Y in Game.tsx */
+  z-index: 5;
+  font-size: 56px;
+  color: #f8d800;
+  text-shadow:
+    4px 4px 0 #1a1a2e,
+    -2px -2px 0 #1a1a2e,
+    2px -2px 0 #1a1a2e,
+    -2px 2px 0 #1a1a2e;
+  pointer-events: none;
+  animation: flash 1.35s cubic-bezier(0.5, 0, 0.75, 0) both;
+}
+.flashBust {
+  color: #ff7a9c;
+}
+@keyframes flash {
+  0% {
+    transform: translate(-50%, -50%) scale(0.3);
+    opacity: 0;
+    animation-timing-function: steps(3);
+  }
+  14% {
+    transform: translate(-50%, -50%) scale(1.25);
+    opacity: 1;
+  }
+  22% {
+    transform: translate(-50%, -50%) scale(1);
+  }
+  58% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.55, 0, 0.8, 0.4);
+  }
+  100% {
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.32);
+    opacity: 0.3;
+  }
+}
 .time {
   color: #f8d800;
 }
@@ -69,7 +126,7 @@
   position: absolute;
   left: calc(14px + env(safe-area-inset-left));
   right: calc(14px + env(safe-area-inset-right));
-  top: calc(84px + env(safe-area-inset-top) + 24px);
+  top: calc(140px + env(safe-area-inset-top));
   background: #1a1a2e;
   border: 4px solid #fcfcfc;
   padding: 12px;
@@ -86,8 +143,16 @@
   gap: 10px;
   padding: 14px 12px;
 }
+/* Phone: one stack (columns dissolve), next button last. */
+.colA,
+.colB {
+  display: contents;
+}
+.colA .next {
+  order: 9;
+}
 .kicker {
-  font-size: 9px;
+  font-size: 12px; /* same as the crowd hill's labels (CAP in CrowdHill.tsx) */
   color: #bcbcbc;
 }
 .answer {
@@ -103,10 +168,6 @@
 }
 .outcome.bust {
   color: #ff7a9c;
-}
-.beat {
-  font-size: 10px;
-  line-height: 1.7;
 }
 
 /* buttons */
@@ -281,6 +342,13 @@
   color: #ff7a9c;
 }
 
+.hill {
+  display: block;
+  width: 100%;
+  height: 96px;
+  image-rendering: pixelated;
+}
+
 .srOnly {
   position: absolute;
   width: 1px;
@@ -294,7 +362,7 @@
 @media (max-width: 699px) {
   .result {
     top: auto;
-    bottom: calc(20px + env(safe-area-inset-bottom));
+    bottom: calc(16px + env(safe-area-inset-bottom));
   }
 }
 
@@ -326,6 +394,37 @@
   .hud {
     left: 40px;
     right: 40px;
+  }
+  /* Laptop: the result sits low and wide over the soil, so the flag stays in view. */
+  .box.result {
+    top: auto;
+    bottom: 24px;
+    width: min(1000px, calc(100% - 80px));
+    flex-direction: row;
+    gap: 20px;
+    padding: 14px;
+  }
+  .colA {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 0 0 min(380px, 42%);
+  }
+  .colA .next {
+    order: 0;
+    margin-top: auto;
+  }
+  .colB {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+  }
+  /* The hill runs the full height of the box, top and bottom lined up with the left column. */
+  .colB .hill {
+    flex: 1 1 0; /* height 0 + grow: the canvas never pushes the box taller than the left column */
+    height: 0;
+    min-height: 120px;
   }
   .box {
     left: 50%;
