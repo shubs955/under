@@ -43,7 +43,7 @@ jobs:
           [ -n "$C" ] || { echo "::error::Missing secret SUPABASE_STAGING_SECRET_KEY"; missing=1; }
           exit $missing
 
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         with:
           version: 3.4.0 # pinned: same as package.json, so CI and local behave alike
 
