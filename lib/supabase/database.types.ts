@@ -39,14 +39,14 @@ export type Database = {
                   ]
                 },"bot_runs": {
                   Row: {
-                    "bot_index": number,"day_number": number,"initials": string,"points": number
+                    "bot_index": number,"day_number": number,"initials": string,"points": number,"points_exact": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "bot_index": number,"day_number": number,"initials": string,"points": number
+                    "bot_index": number,"day_number": number,"initials": string,"points": number,"points_exact"?: number
                   }
                   Update: {
-                    "bot_index"?: number,"day_number"?: number,"initials"?: string,"points"?: number
+                    "bot_index"?: number,"day_number"?: number,"initials"?: string,"points"?: number,"points_exact"?: number
                   }
                   Relationships: [
                     {
@@ -99,14 +99,14 @@ isOneToOne: true
                   ]
                 },"guesses": {
                   Row: {
-                    "beat_count": number | null,"busted": boolean | null,"crowd_size": number | null,"deadline": string,"id": string,"idempotency_key": string | null,"locked_at": string | null,"question_id": string,"run_id": string,"shown_at": string,"slot": number,"value": number | null
+                    "beat_count": number | null,"busted": boolean | null,"crowd_size": number | null,"deadline": string,"id": string,"idempotency_key": string | null,"locked_at": string | null,"points": number | null,"points_exact": number | null,"question_id": string,"run_id": string,"shown_at": string,"slot": number,"value": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "beat_count"?: number | null,"busted"?: boolean | null,"crowd_size"?: number | null,"deadline": string,"id"?: string,"idempotency_key"?: string | null,"locked_at"?: string | null,"question_id": string,"run_id": string,"shown_at"?: string,"slot": number,"value"?: number | null
+                    "beat_count"?: number | null,"busted"?: boolean | null,"crowd_size"?: number | null,"deadline": string,"id"?: string,"idempotency_key"?: string | null,"locked_at"?: string | null,"points"?: number | null,"points_exact"?: number | null,"question_id": string,"run_id": string,"shown_at"?: string,"slot": number,"value"?: number | null
                   }
                   Update: {
-                    "beat_count"?: number | null,"busted"?: boolean | null,"crowd_size"?: number | null,"deadline"?: string,"id"?: string,"idempotency_key"?: string | null,"locked_at"?: string | null,"question_id"?: string,"run_id"?: string,"shown_at"?: string,"slot"?: number,"value"?: number | null
+                    "beat_count"?: number | null,"busted"?: boolean | null,"crowd_size"?: number | null,"deadline"?: string,"id"?: string,"idempotency_key"?: string | null,"locked_at"?: string | null,"points"?: number | null,"points_exact"?: number | null,"question_id"?: string,"run_id"?: string,"shown_at"?: string,"slot"?: number,"value"?: number | null
                   }
                   Relationships: [
                     {
@@ -213,14 +213,14 @@ isOneToOne: false
                   ]
                 },"runs": {
                   Row: {
-                    "crowd_size": number | null,"day_number": number,"finished_at": string | null,"id": string,"mode": string,"percentile": number | null,"player_id": string,"points": number | null,"rank": number | null,"started_at": string
+                    "crowd_size": number | null,"day_number": number,"finished_at": string | null,"id": string,"mode": string,"percentile": number | null,"player_id": string,"points": number | null,"points_exact": number | null,"rank": number | null,"started_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "crowd_size"?: number | null,"day_number": number,"finished_at"?: string | null,"id"?: string,"mode"?: string,"percentile"?: number | null,"player_id": string,"points"?: number | null,"rank"?: number | null,"started_at"?: string
+                    "crowd_size"?: number | null,"day_number": number,"finished_at"?: string | null,"id"?: string,"mode"?: string,"percentile"?: number | null,"player_id": string,"points"?: number | null,"points_exact"?: number | null,"rank"?: number | null,"started_at"?: string
                   }
                   Update: {
-                    "crowd_size"?: number | null,"day_number"?: number,"finished_at"?: string | null,"id"?: string,"mode"?: string,"percentile"?: number | null,"player_id"?: string,"points"?: number | null,"rank"?: number | null,"started_at"?: string
+                    "crowd_size"?: number | null,"day_number"?: number,"finished_at"?: string | null,"id"?: string,"mode"?: string,"percentile"?: number | null,"player_id"?: string,"points"?: number | null,"points_exact"?: number | null,"rank"?: number | null,"started_at"?: string
                   }
                   Relationships: [
                     {
@@ -263,7 +263,11 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            [_ in never]: never
+            "real_crowd":
+{ Args: { "p_answer": number,"p_question": string,"p_run": string,"p_value": number }; Returns: {
+              "below": number,"busts": number,"size": number
+            }[]
+                           }
           }
           Enums: {
             [_ in never]: never

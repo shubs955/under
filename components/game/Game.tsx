@@ -1,17 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { GuessResponse, ShowResponse } from "@/game/contract";
+import type { GuessResponse, ShowResponse, Summary } from "@/game/contract";
 import { formatValue, percent } from "@/game/format";
 import { parseGuess } from "@/game/parse";
 import { isLinear, isYear } from "@/game/question";
-import { lockGuess, PlayApiError, showQuestion } from "./api";
+import { finishDay, getState, lockGuess, PlayApiError, showQuestion } from "./api";
+import { DaySummary } from "./DaySummary";
 import { CrowdHill } from "./CrowdHill";
 import { LakeScene } from "./scene";
 import { sound } from "./sound";
 import styles from "./game.module.css";
 
-type Phase = "loading" | "guess" | "locked" | "result" | "error";
+type Phase = "loading" | "ready" | "guess" | "locked" | "result" | "summary" | "error";
 
 const WIDE = 700; // px: at or above this, type on the keyboard; below, use the number pad
 /** Where the +points flash appears, as a share of screen height (matches .flash in the CSS). */
@@ -67,6 +68,9 @@ export function Game() {
   const [bump, setBump] = useState(false);
   const scoreRef = useRef<HTMLSpanElement>(null);
   const [soundOn, setSoundOn] = useState(false);
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [slots, setSlots] = useState(5);
+  const [clockOffset, setClockOffset] = useState(0); // for the summary's countdown
 
   const q = show?.question ?? null;
 
@@ -122,7 +126,7 @@ export function Game() {
     };
   }, []);
 
-  // ----- load a question -----
+  // ----- show a question (starts its server timer) -----
   const load = useCallback(async (n: number) => {
     setPhase("loading");
     setTyped("");
@@ -131,15 +135,12 @@ export function Game() {
     lockingRef.current = false;
     sceneRef.current?.reset();
     setFlash(null);
-    if (n === 1) {
-      setTotal(0);
-      setBanked(0);
-    }
     try {
       const s = await showQuestion(n);
       offsetRef.current = s.serverNow - Date.now();
       setShow(s);
       setSlot(n);
+      setSlots(s.slots);
       setLeft(Math.ceil((s.deadline - s.serverNow) / 1000));
       setPhase("guess");
     } catch (e) {
@@ -148,10 +149,55 @@ export function Game() {
     }
   }, []);
 
+  // ----- on arrival: pick up today's run where it stands -----
+  const init = useCallback(async () => {
+    setPhase("loading");
+    try {
+      const st = await getState();
+      offsetRef.current = st.serverNow - Date.now();
+      setSlots(st.slots);
+      setTotal(st.total);
+      setBanked(st.total);
+      if (st.finished) {
+        setClockOffset(offsetRef.current);
+        setSummary(st.finished);
+        setPhase("summary");
+      } else if (st.open) {
+        setShow(st.open);
+        setSlot(st.open.slot);
+        setLeft(Math.max(0, Math.ceil((st.open.deadline - st.serverNow) / 1000)));
+        setPhase("guess");
+      } else {
+        setSlot(st.nextSlot ?? 1);
+        setPhase("ready");
+      }
+    } catch (e) {
+      setError(e instanceof PlayApiError ? e.message : "Something went wrong loading today's game.");
+      setPhase("error");
+    }
+  }, []);
+
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the first question loads on mount
-    void load(1);
-  }, [load]);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load today's run on mount
+    void init();
+  }, [init]);
+
+  const seeDay = useCallback(async () => {
+    setPhase("loading");
+    setResult(null);
+    setShow(null);
+    sceneRef.current?.reset();
+    try {
+      const sum = await finishDay();
+      setClockOffset(offsetRef.current);
+      setSummary(sum);
+      setBanked(sum.total);
+      setPhase("summary");
+    } catch (e) {
+      setError(e instanceof PlayApiError ? e.message : "Something went wrong adding up your day.");
+      setPhase("error");
+    }
+  }, []);
 
   useEffect(() => {
     if (phase === "guess" && wide) inputRef.current?.focus({ preventScroll: true });
@@ -173,14 +219,14 @@ export function Game() {
       const scene = sceneRef.current;
       scene?.lock(); // the reveal starts now; the answer lands inside it
       try {
-        const r = await lockGuess({ token: show.token, value });
+        const r = await lockGuess({ slot: show.slot, value });
         setResult(r);
         if (scene) {
           scene.onSettled = () => {
             setPhase("result");
             if (r.busted) sound().bust();
             else sound().safe();
-            setBanked((b) => b + r.points);
+            setBanked(r.total);
             // +N pops up above the character, then flies to the score in the corner.
             const sr = scoreRef.current?.getBoundingClientRect();
             const dx = sr ? sr.left + sr.width / 2 - window.innerWidth / 2 : 0;
@@ -197,7 +243,7 @@ export function Game() {
           });
         } else {
           setPhase("result");
-          setBanked((b) => b + r.points);
+          setBanked(r.total);
         }
       } catch (e) {
         setError(e instanceof PlayApiError ? e.message : "Something went wrong locking your guess.");
@@ -296,12 +342,13 @@ export function Game() {
   let outcome = "";
   if (result && q) {
     const you = result.value === null ? null : formatValue(result.value, q);
-    if (result.value === null) outcome = "TIME RAN OUT. NO GUESS, NO POINTS.";
+    if (result.late) outcome = "TOO LATE: THE CLOCK RAN OUT FIRST. NO POINTS.";
+    else if (result.value === null) outcome = "TIME RAN OUT. NO GUESS, NO POINTS.";
     else if (result.busted) outcome = `YOU: ${you}. YOU FELL! OVER THE EDGE BEATS NOBODY.`;
     else
       outcome = `YOU: ${you}. STILL STANDING! YOU BEAT ${percent(result.beat, result.crowdSize)}% OF TODAY'S CROWD.`;
   }
-  const last = show ? slot >= show.slots : false;
+  const last = slot >= slots;
 
   return (
     <div className={styles.root}>
@@ -335,10 +382,10 @@ export function Game() {
             SCORE {total}
           </span>
           <br />
-          {show ? `Q ${slot}/${show.slots}` : "\u00a0"}
+          {phase === "summary" ? "DONE" : `Q ${slot}/${slots}`}
           <br />
           <span className={phase === "guess" && left <= 5 ? styles.low : styles.time}>
-            TIME {phase === "guess" ? left : phase === "loading" ? "--" : 0}
+            TIME {phase === "guess" ? left : phase === "loading" || phase === "ready" ? 20 : 0}
           </span>
         </div>
       </div>
@@ -346,7 +393,7 @@ export function Game() {
       {phase === "error" ? (
         <div className={`${styles.box} ${styles.result}`} role="alert">
           <div className={styles.outcome}>{error?.toUpperCase()}</div>
-          <button type="button" className={styles.next} onClick={() => void load(slot)}>
+          <button type="button" className={styles.next} onClick={() => void init()}>
             TRY AGAIN
           </button>
         </div>
@@ -362,17 +409,34 @@ export function Game() {
             <button
               type="button"
               className={styles.next}
-              onClick={() => void load(last ? 1 : slot + 1)}
+              onClick={() => void (last ? seeDay() : load(slot + 1))}
               autoFocus
             >
-              {last ? "PLAY AGAIN" : "NEXT QUESTION"}
+              {last ? "SEE YOUR DAY" : "NEXT QUESTION"}
             </button>
           </div>
           <div className={styles.colB}>
             <CrowdHill hill={result.hill} busted={result.busted} pixelFont={pixelFont} />
           </div>
         </div>
-      ) : q ? (
+      ) : phase === "summary" && summary ? (
+        <DaySummary summary={summary} offset={clockOffset} />
+      ) : phase === "ready" ? (
+        <div className={`${styles.box} ${styles.ready}`} data-testid="ready">
+          <div className={styles.kicker}>{slot > 1 ? "WELCOME BACK" : "TODAY'S GAME"}</div>
+          <div className={styles.readyTitle}>
+            {slot > 1 ? `QUESTION ${slot} OF ${slots}` : `${slots} QUESTIONS`}
+          </div>
+          <ul className={styles.rules}>
+            <li>EVERY ANSWER IS A NUMBER.</li>
+            <li>GET AS CLOSE AS YOU CAN WITHOUT GOING OVER.</li>
+            <li>20 SECONDS EACH. ONE GO A DAY.</li>
+          </ul>
+          <button type="button" className={styles.next} onClick={() => void load(slot)} autoFocus>
+            {slot > 1 ? "KEEP GOING" : "START"}
+          </button>
+        </div>
+      ) : q && phase !== "loading" ? (
         <div className={`${styles.box} ${styles.question}`} data-testid="question">
           {q.text}
         </div>

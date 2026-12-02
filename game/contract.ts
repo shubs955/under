@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 /**
- * The play API contract, shared by the browser and the server so the two
- * can't drift apart. Answers appear only in GuessResponse.
+ * The run API contract, shared by the browser and the server so the two
+ * can't drift apart. Answers appear only for questions already locked.
  */
 
 export const QUESTION_SECONDS = 20;
@@ -10,9 +10,8 @@ export const QUESTION_SECONDS = 20;
 export const GRACE_MS = 1500;
 /** How many crowd guesses the reveal shows as ghosts. */
 export const GHOST_COUNT = 140;
-
-export const ShowRequest = z.object({ slot: z.number().int().min(1).max(5) });
-export type ShowRequest = z.infer<typeof ShowRequest>;
+export const SLOTS = 5;
+export const MAX_DAY_POINTS = 500;
 
 export const PublicQuestion = z.object({
   id: z.string(),
@@ -25,27 +24,67 @@ export const PublicQuestion = z.object({
 });
 export type PublicQuestion = z.infer<typeof PublicQuestion>;
 
+/** A locked question, as the summary and a resumed run show it. */
+export const Round = z.object({
+  slot: z.number().int().min(1).max(5),
+  question: PublicQuestion,
+  value: z.number().nullable(),
+  answer: z.number(),
+  busted: z.boolean(),
+  points: z.number().int().min(0).max(100),
+  offBy: z.string(),
+});
+export type Round = z.infer<typeof Round>;
+
+export const Summary = z.object({
+  day: z.number().int(),
+  total: z.number().int().min(0).max(MAX_DAY_POINTS),
+  /** Share of today's field (house bots and players) with a lower day total, whole percent. */
+  beatPct: z.number().int().min(0).max(100),
+  rounds: z.array(Round),
+  /** Epoch ms when the next day's questions open (midnight ET). */
+  nextDayAt: z.number(),
+});
+export type Summary = z.infer<typeof Summary>;
+
+export const ShowRequest = z.object({ slot: z.number().int().min(1).max(5) });
+export type ShowRequest = z.infer<typeof ShowRequest>;
+
 export const ShowResponse = z.object({
   day: z.number().int(),
   slot: z.number().int(),
   slots: z.number().int(),
   question: PublicQuestion,
-  /** Signed, opaque. Carries the question and deadline back to /guess. */
-  token: z.string(),
   /** Epoch ms, server clock. */
   deadline: z.number(),
   serverNow: z.number(),
 });
 export type ShowResponse = z.infer<typeof ShowResponse>;
 
+/** Where today's run stands: what to show when the page loads. */
+export const StateResponse = z.object({
+  day: z.number().int(),
+  slots: z.number().int(),
+  total: z.number().int(),
+  rounds: z.array(Round),
+  /** A question shown and still open (a reload mid-question). */
+  open: ShowResponse.nullable(),
+  /** The next slot to show, or null when all five are locked. */
+  nextSlot: z.number().int().nullable(),
+  finished: Summary.nullable(),
+  serverNow: z.number(),
+});
+export type StateResponse = z.infer<typeof StateResponse>;
+
 export const GuessRequest = z.object({
-  token: z.string().min(10).max(2000),
+  slot: z.number().int().min(1).max(5),
   /** null = the timer ran out with nothing locked. */
   value: z.number().finite().nullable(),
 });
 export type GuessRequest = z.infer<typeof GuessRequest>;
 
 export const GuessResponse = z.object({
+  slot: z.number().int(),
   answer: z.number(),
   value: z.number().nullable(),
   busted: z.boolean(),
@@ -58,6 +97,10 @@ export const GuessResponse = z.object({
   /** Points for this question: share of the crowd beaten, 0..100. `points` is what players see. */
   points: z.number().int().min(0).max(100),
   pointsExact: z.number().min(0).max(100),
+  /** Running day total after this question. */
+  total: z.number().int(),
+  /** The guess arrived after the deadline and counted as no guess. */
+  late: z.boolean(),
   /** The crowd's shape for the result box (no raw guesses). */
   hill: z.object({
     density: z.array(z.number().min(0).max(1)),
@@ -73,7 +116,7 @@ export const GuessResponse = z.object({
 export type GuessResponse = z.infer<typeof GuessResponse>;
 
 export const ApiError = z.object({
-  error: z.enum(["bad_request", "not_found", "too_late", "unavailable"]),
+  error: z.enum(["bad_request", "not_found", "conflict", "unavailable"]),
   message: z.string(),
 });
 export type ApiError = z.infer<typeof ApiError>;
