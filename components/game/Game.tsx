@@ -8,6 +8,7 @@ import { isLinear, isYear } from "@/game/question";
 import { lockGuess, PlayApiError, showQuestion } from "./api";
 import { CrowdHill } from "./CrowdHill";
 import { LakeScene } from "./scene";
+import { sound } from "./sound";
 import styles from "./game.module.css";
 
 type Phase = "loading" | "guess" | "locked" | "result" | "error";
@@ -65,6 +66,7 @@ export function Game() {
   } | null>(null);
   const [bump, setBump] = useState(false);
   const scoreRef = useRef<HTMLSpanElement>(null);
+  const [soundOn, setSoundOn] = useState(false);
 
   const q = show?.question ?? null;
 
@@ -80,6 +82,16 @@ export function Game() {
       pixelFont,
     );
     sceneRef.current = scene;
+    scene.onEvent = (e) => {
+      if (e.kind === "rumble") sound().rumble(e.seconds);
+      else if (e.kind === "crumble") sound().crumble(e.seconds);
+      else sound().fall();
+    };
+    setSoundOn(sound().on);
+    // Browsers allow audio only after a gesture: wake it on the first tap or key.
+    const wake = () => sound().unlock();
+    window.addEventListener("pointerdown", wake, { once: true });
+    window.addEventListener("keydown", wake, { once: true });
 
     const fit = () => {
       const W = window.innerWidth,
@@ -155,6 +167,7 @@ export function Game() {
         return;
       }
       lockingRef.current = true;
+      if (!timedOut) sound().lock();
       setWarn(null);
       setPhase("locked");
       const scene = sceneRef.current;
@@ -165,12 +178,15 @@ export function Game() {
         if (scene) {
           scene.onSettled = () => {
             setPhase("result");
+            if (r.busted) sound().bust();
+            else sound().safe();
             setBanked((b) => b + r.points);
             // +N pops up above the character, then flies to the score in the corner.
             const sr = scoreRef.current?.getBoundingClientRect();
             const dx = sr ? sr.left + sr.width / 2 - window.innerWidth / 2 : 0;
             const dy = sr ? sr.top + sr.height / 2 - window.innerHeight * FLASH_Y : 0;
             setFlash({ pts: r.points, busted: r.busted, dx, dy, key: Date.now() });
+            window.setTimeout(() => sound().pop(), 120);
           };
           scene.reveal({
             guess: r.value,
@@ -210,7 +226,11 @@ export function Game() {
     let raf = 0;
     const tick = (now: number) => {
       const k = Math.min(1, (now - t0) / dur);
-      setTotal(Math.round(from + (banked - from) * k));
+      const next = Math.round(from + (banked - from) * k);
+      setTotal((prev) => {
+        if (next !== prev) sound().tick();
+        return next;
+      });
       if (k < 1) raf = requestAnimationFrame(tick);
       else setBump(false);
     };
@@ -245,6 +265,7 @@ export function Game() {
 
   const press = (k: string) => {
     if (phase !== "guess") return;
+    sound().key();
     setWarn(null);
     setTyped((t) => {
       if (k === "del") return t.slice(0, -1);
@@ -295,6 +316,19 @@ export function Game() {
         <div className={styles.logo}>
           <i />
           <b>Under</b>
+          <button
+            type="button"
+            className={styles.soundBtn}
+            aria-pressed={soundOn}
+            onClick={() => {
+              const v = !soundOn;
+              sound().setOn(v);
+              setSoundOn(v);
+              if (v) sound().pop();
+            }}
+          >
+            {soundOn ? "SOUND ON" : "SOUND OFF"}
+          </button>
         </div>
         <div className={styles.status}>
           <span ref={scoreRef} className={`${styles.score} ${bump ? styles.bump : ""}`} data-testid="score">
@@ -379,6 +413,7 @@ export function Game() {
                 value={pretty(typed)}
                 placeholder="0"
                 onChange={(e) => {
+                  sound().key();
                   setWarn(null);
                   setTyped(clean(e.target.value));
                 }}

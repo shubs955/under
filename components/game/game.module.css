@@ -52,6 +52,26 @@
   text-shadow: 4px 4px 0 #1a1a2e;
 }
 
+.soundBtn {
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 6px 8px;
+  border: 0;
+  background: rgba(26, 26, 46, 0.75);
+  color: #fcfcfc;
+  font-family: var(--font-pixel), monospace;
+  font-size: 9px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.soundBtn[aria-pressed="false"] {
+  color: #bcbcbc;
+}
+.soundBtn:focus-visible {
+  outline: 3px solid #f8d800;
+  outline-offset: 2px;
+}
+
 .status {
   font-size: 20px;
   line-height: 1.8;
