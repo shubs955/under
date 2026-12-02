@@ -1,7 +1,14 @@
 import "server-only";
 import { SEED_MODEL_VERSION } from "@/game/seed";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { BlockedInitials, type GuessRow, type RunStore, type StoredQuestion } from "./service";
+import {
+  BlockedInitials,
+  type GuessRow,
+  type PlayerRow,
+  type RunRow,
+  type RunStore,
+  type StoredQuestion,
+} from "./service";
 
 const Q_COLUMNS = "id, topic, difficulty, question, short, unit, answer, scale, spread";
 const G_COLUMNS =
@@ -58,6 +65,34 @@ const toG = (r: GRow): GuessRow => ({
   points: r.points,
   pointsExact: r.points_exact,
 });
+
+type RunJson = {
+  id: string;
+  finished_at: string | null;
+  points: number | null;
+  points_exact: number | null;
+  rank: number | null;
+};
+type PlayerJson = {
+  initials: string | null;
+  streak: number;
+  best_streak: number;
+  last_played_day: number | null;
+};
+const toRun = (r: RunJson | null): RunRow | null =>
+  r
+    ? {
+        id: r.id,
+        finished: r.finished_at !== null,
+        points: r.points,
+        pointsExact: r.points_exact,
+        rank: r.rank,
+      }
+    : null;
+const toPlayer = (p: PlayerJson | null): PlayerRow | null =>
+  p
+    ? { initials: p.initials, streak: p.streak, bestStreak: p.best_streak, lastPlayedDay: p.last_played_day }
+    : null;
 
 const TIMEOUT = 5000;
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -432,6 +467,120 @@ export function supabaseRunStore(): RunStore {
             rank: r.rank,
           }
         : null;
+    },
+
+    // ----- One call per play step (supabase/migrations/*_play_rpcs.sql) -----
+
+    async context(playerId, day, rate) {
+      const r = must(
+        await db
+          .rpc("play_context", {
+            p_player: playerId,
+            p_day: day,
+            p_keys: rate?.keys ?? [],
+            p_maxes: rate?.maxes ?? [],
+          })
+          .abortSignal(t()),
+      ) as unknown as {
+        limited: boolean;
+        questions?: (QRow & { slot: number; voided: boolean })[];
+        prepared?: boolean;
+        run?: RunJson | null;
+        guesses?: GRow[];
+      };
+      if (r.limited) return { limited: true, questions: [], prepared: false, run: null, guesses: [] };
+      return {
+        limited: false,
+        questions: (r.questions ?? []).map((q) => ({ ...toQ(q), voided: q.voided })),
+        prepared: !!r.prepared,
+        run: toRun(r.run ?? null),
+        guesses: (r.guesses ?? []).map(toG),
+      };
+    },
+
+    async showFast(playerId, day, slot, questionId, shownAt, deadline, create) {
+      const r = must(
+        await db
+          .rpc("play_show", {
+            p_player: playerId,
+            p_day: day,
+            p_slot: slot,
+            p_question: questionId,
+            p_shown: iso(shownAt),
+            p_deadline: iso(deadline),
+            p_create: create,
+          })
+          .abortSignal(t()),
+      ) as unknown as { run: RunJson | null; guesses?: GRow[] };
+      return { run: toRun(r.run), guesses: (r.guesses ?? []).map(toG) };
+    },
+
+    async lockFast(guessId, runId, q, value, seedBeat, seedSize, now) {
+      const r = must(
+        await db
+          .rpc("play_lock", {
+            p_guess: guessId,
+            p_run: runId,
+            p_question: q.id,
+            p_value: value as number, // null is valid (a timeout); the generated type says otherwise
+            p_answer: q.answer,
+            p_seed_beat: seedBeat,
+            p_seed_size: seedSize,
+            p_voided: !!q.voided,
+            p_now: iso(now),
+          })
+          .abortSignal(t()),
+      ) as unknown as GRow[];
+      return r.map(toG);
+    },
+
+    async finishFast(runId, playerId, day, points, pointsExact, now) {
+      const r = must(
+        await db
+          .rpc("play_finish", {
+            p_run: runId,
+            p_player: playerId,
+            p_day: day,
+            p_points: points,
+            p_exact: pointsExact,
+            p_now: iso(now),
+          })
+          .abortSignal(t()),
+      ) as unknown as { above: number; field: number; run: RunJson; player: PlayerJson | null } | null;
+      if (!r) return null;
+      return { above: r.above, field: r.field, run: toRun(r.run)!, player: toPlayer(r.player) };
+    },
+
+    async board(day, playerId, n, rate) {
+      const r = must(
+        await db
+          .rpc("play_board", {
+            p_day: day,
+            p_player: playerId as string, // null is valid (no session)
+            p_n: n,
+            p_keys: rate?.keys ?? [],
+            p_maxes: rate?.maxes ?? [],
+          })
+          .abortSignal(t()),
+      ) as unknown as {
+        limited: boolean;
+        bots?: { initials: string | null; points: number; exact: number }[];
+        players?: { run_id: string; initials: string | null; points: number | null; exact: number | null }[];
+        run?: RunJson | null;
+        player?: PlayerJson | null;
+      };
+      return {
+        limited: r.limited,
+        bots: (r.bots ?? []).map((b) => ({ initials: b.initials, points: b.points, exact: b.exact })),
+        players: (r.players ?? []).map((p) => ({
+          initials: p.initials,
+          points: p.points ?? 0,
+          exact: p.exact ?? 0,
+          runId: p.run_id,
+        })),
+        run: toRun(r.run ?? null),
+        player: toPlayer(r.player ?? null),
+      };
     },
   };
 }

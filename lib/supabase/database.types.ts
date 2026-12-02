@@ -280,6 +280,27 @@ isOneToOne: false
             "admin_apply_rescore":
 { Args: { "p_action": string,"p_actor": string,"p_bots": Json,"p_day": number,"p_guesses": Json,"p_payload": Json,"p_runs": Json }; Returns: undefined
                            },
+"play_board":
+{ Args: { "p_day": number,"p_keys": (string)[],"p_maxes": (number)[],"p_n": number,"p_player": string }; Returns: Json
+                           },
+"play_context":
+{ Args: { "p_day": number,"p_keys": (string)[],"p_maxes": (number)[],"p_player": string }; Returns: Json
+                           },
+"play_finish":
+{ Args: { "p_day": number,"p_exact": number,"p_now": string,"p_player": string,"p_points": number,"p_run": string }; Returns: Json
+                           },
+"play_lock":
+{ Args: { "p_answer": number,"p_guess": string,"p_now": string,"p_question": string,"p_run": string,"p_seed_beat": number,"p_seed_size": number,"p_value": number,"p_voided": boolean }; Returns: Json
+                           },
+"play_show":
+{ Args: { "p_create": boolean,"p_day": number,"p_deadline": string,"p_player": string,"p_question": string,"p_shown": string,"p_slot": number }; Returns: Json
+                           },
+"player_json":
+{ Args: { "p_player": string }; Returns: Json
+                           },
+"question_json":
+{ Args: { "p_slot": number,"p_voided": boolean,"q": Omit<Database["public"]['Tables']["questions"]['Row'], Database["public"]['Tables']["questions"]['ComputedFields']> }; Returns: Json
+                           },
 "rate_hit":
 { Args: { "p_key": string,"p_max": number,"p_window_seconds": number }; Returns: boolean
                            },
@@ -293,6 +314,12 @@ isOneToOne: false
 { Args: { "p_answer": number,"p_question": string,"p_run": string,"p_value": number }; Returns: {
               "below": number,"busts": number,"size": number
             }[]
+                           },
+"run_guesses_json":
+{ Args: { "p_run": string }; Returns: Json
+                           },
+"run_json":
+{ Args: { "p_day": number,"p_player": string }; Returns: Json
                            }
           }
           Enums: {
