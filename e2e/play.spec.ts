@@ -1,66 +1,122 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * The guess and reveal screen, with the play API mocked so the test runs
- * without a database. The real endpoints are covered by lib/play tests.
+ * A full day on the play screen, with the run API mocked so the test runs
+ * without a database. The real endpoints are covered by lib/run tests.
  */
 
-const question = {
-  id: "GEO-0025",
-  text: "How tall is Mount Kilimanjaro, in meters above sea level?",
-  short: "Mount Kilimanjaro",
-  topic: "Geography",
-  unit: "meters",
-  scale: "log",
-  difficulty: 2,
-};
+const qs = [
+  {
+    id: "GEO-0025",
+    text: "How tall is Mount Kilimanjaro, in meters above sea level?",
+    short: "Mount Kilimanjaro",
+    unit: "meters",
+    answer: 5895,
+  },
+  {
+    id: "ANI-0036",
+    text: "How wide is a wandering albatross's wingspan, in meters?",
+    short: "Albatross",
+    unit: "meters",
+    answer: 3.7,
+  },
+  {
+    id: "SPC-0021",
+    text: "How many satellites make up the GPS constellation?",
+    short: "GPS",
+    unit: "satellites",
+    answer: 24,
+  },
+  {
+    id: "POP-0109",
+    text: "How many films are in the Disney animated canon?",
+    short: "Disney",
+    unit: "films",
+    answer: 63,
+  },
+  {
+    id: "FTV-0346",
+    text: "In what year did The Simpsons first appear?",
+    short: "Simpsons",
+    unit: "year",
+    answer: 1987,
+  },
+].map((q) => ({ ...q, topic: "General", scale: "log" as const, difficulty: 2 }));
 
-async function mockApi(page: Page, opts: { answer: number }) {
-  let guessed: unknown = null;
-  await page.route("**/api/v1/play/show", async (route) => {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- drop the answer before the browser sees it
+const pub = ({ answer: _a, ...q }: (typeof qs)[number]) => q;
+
+async function mockApi(page: Page, opts: { pointsFor: (slot: number, v: number | null) => number }) {
+  let total = 0;
+  const rounds: unknown[] = [];
+  const sent: unknown[] = [];
+  await page.route("**/api/v1/run/state", (route) =>
+    route.fulfill({
+      json: {
+        day: 1,
+        slots: 5,
+        total: 0,
+        rounds: [],
+        open: null,
+        nextSlot: 1,
+        finished: null,
+        serverNow: Date.now(),
+      },
+    }),
+  );
+  await page.route("**/api/v1/run/show", async (route) => {
     const now = Date.now();
     const { slot } = route.request().postDataJSON() as { slot: number };
     await route.fulfill({
-      json: {
-        day: 1,
-        slot,
-        slots: 5,
-        question,
-        token: "test-ticket-0123456789",
-        deadline: now + 20_000,
-        serverNow: now,
-      },
+      json: { day: 1, slot, slots: 5, question: pub(qs[slot - 1]!), deadline: now + 20_000, serverNow: now },
     });
   });
-  await page.route("**/api/v1/play/guess", async (route) => {
-    const body = route.request().postDataJSON() as { value: number | null };
-    guessed = body;
-    const v = body.value;
-    const busted = v === null || v > opts.answer;
+  await page.route("**/api/v1/run/guess", async (route) => {
+    const body = route.request().postDataJSON() as { slot: number; value: number | null };
+    sent.push(body);
+    const q = qs[body.slot - 1]!;
+    const busted = body.value === null || body.value > q.answer;
+    const points = busted ? 0 : opts.pointsFor(body.slot, body.value);
+    total += points;
+    rounds.push({
+      slot: body.slot,
+      question: pub(q),
+      value: body.value,
+      answer: q.answer,
+      busted,
+      points,
+      offBy: "x",
+    });
     await route.fulfill({
       json: {
-        answer: opts.answer,
-        value: v,
+        slot: body.slot,
+        answer: q.answer,
+        value: body.value,
         busted,
-        beat: busted ? 0 : 17_000,
+        beat: Math.round(points * 228.59),
         crowdSize: 22_859,
         safeCount: 17_126,
         rank: busted ? null : 4_000,
         offBy: busted ? "36% over" : "15% under",
-        points: busted ? 0 : 74,
-        pointsExact: busted ? 0 : 74.37,
+        points,
+        pointsExact: points,
+        total,
+        late: false,
         hill: {
           density: Array.from({ length: 96 }, (_, i) => Math.exp(-(((i - 60) / 18) ** 2))),
           answerAt: 0.7,
           youAt: busted ? 0.8 : 0.6,
           wentOver: 25,
         },
-        ghosts: Array.from({ length: 140 }, (_, i) => 1500 + i * 40),
-        span: opts.answer * 0.25,
+        ghosts: Array.from({ length: 140 }, (_, i) => q.answer * (0.4 + i / 200)),
+        span: q.answer * 0.25,
       },
     });
   });
-  return () => guessed;
+  await page.route("**/api/v1/run/finish", (route) =>
+    route.fulfill({ json: { day: 1, total, beatPct: 81, rounds, nextDayAt: Date.now() + 3_600_000 } }),
+  );
+  return { sent };
 }
 
 async function enterGuess(page: Page, digits: string) {
@@ -69,16 +125,19 @@ async function enterGuess(page: Page, digits: string) {
     await field.fill(digits);
     await field.press("Enter");
   } else {
-    for (const d of digits) await page.getByRole("button", { name: d, exact: true }).click();
+    for (const d of digits)
+      await page.getByRole("button", { name: d === "." ? "Decimal point" : d, exact: true }).click();
     await page.getByRole("button", { name: "STOP HERE" }).click();
   }
 }
 
-test("a safe guess plays the reveal and shows the result", async ({ page }) => {
-  const sent = await mockApi(page, { answer: 5895 });
+test("a full day: start, five reveals, a running score and the summary", async ({ page }) => {
+  test.setTimeout(120_000); // five full reveals
+  const api = await mockApi(page, { pointsFor: () => 74 });
   await page.goto("/");
+  await expect(page.getByTestId("ready")).toContainText("5 QUESTIONS");
+  await page.getByRole("button", { name: "START" }).click();
   await expect(page.getByTestId("question")).toContainText("Kilimanjaro");
-  await expect(page.getByText(/TIME \d+/)).toBeVisible();
 
   await enterGuess(page, "5000");
   const result = page.getByTestId("result");
@@ -86,16 +145,28 @@ test("a safe guess plays the reveal and shows the result", async ({ page }) => {
   await expect(result).toContainText("5,895 METERS");
   await expect(result).toContainText("STILL STANDING");
   await expect(result).toContainText("YOU BEAT 74% OF TODAY'S CROWD");
-  expect(sent()).toMatchObject({ value: 5000, token: "test-ticket-0123456789" });
   await expect(page.getByTestId("score")).toHaveText("SCORE 74", { timeout: 5_000 });
+  expect(api.sent[0]).toEqual({ slot: 1, value: 5000 });
 
-  await page.getByRole("button", { name: "NEXT QUESTION" }).click();
-  await expect(page.getByText("Q 2/5")).toBeVisible();
+  const rest = ["3.4", "20", "70", "1985"];
+  for (const [i, g] of rest.entries()) {
+    await page.getByRole("button", { name: "NEXT QUESTION" }).click();
+    await expect(page.getByText(`Q ${i + 2}/5`)).toBeVisible();
+    await enterGuess(page, g);
+    await expect(page.getByTestId("result")).toBeVisible({ timeout: 15_000 });
+  }
+  await expect(page.getByTestId("result")).toContainText("STILL STANDING");
+  await page.getByRole("button", { name: "SEE YOUR DAY" }).click();
+  const summary = page.getByTestId("summary");
+  await expect(summary).toContainText("296 / 500"); // four safe at 74, one bust (70 > 63)
+  await expect(summary).toContainText("YOU BEAT 81% OF TODAY'S CROWD");
+  await expect(summary).toContainText("NEXT GAME IN");
 });
 
-test("a guess over the answer falls", async ({ page }) => {
-  await mockApi(page, { answer: 5895 });
+test("a guess over the answer falls and scores nothing", async ({ page }) => {
+  await mockApi(page, { pointsFor: () => 74 });
   await page.goto("/");
+  await page.getByRole("button", { name: "START" }).click();
   await expect(page.getByTestId("question")).toBeVisible();
   await enterGuess(page, "8000");
   const result = page.getByTestId("result");
@@ -106,16 +177,18 @@ test("a guess over the answer falls", async ({ page }) => {
 });
 
 test("the answer is not on the page before the guess locks", async ({ page }) => {
-  await mockApi(page, { answer: 5895 });
+  await mockApi(page, { pointsFor: () => 74 });
   await page.goto("/");
+  await page.getByRole("button", { name: "START" }).click();
   await expect(page.getByTestId("question")).toBeVisible();
   expect(await page.content()).not.toContain("5,895");
   expect(await page.content()).not.toContain("5895");
 });
 
 test("the game fits the screen with no scrolling", async ({ page }) => {
-  await mockApi(page, { answer: 5895 });
+  await mockApi(page, { pointsFor: () => 74 });
   await page.goto("/");
+  await page.getByRole("button", { name: "START" }).click();
   await expect(page.getByTestId("question")).toBeVisible();
   const overflow = await page.evaluate(() => ({
     x: document.documentElement.scrollWidth - document.documentElement.clientWidth,

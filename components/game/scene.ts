@@ -80,6 +80,8 @@ interface Sim {
   settled: boolean;
   settleT: number;
   done: boolean;
+  rumbled: boolean;
+  crumbled: boolean;
 }
 
 const RUMBLE = 2.5,
@@ -112,6 +114,8 @@ export class LakeScene {
   private reduceMotion = false;
   /** Called once when the reveal has played out. */
   onSettled: (() => void) | null = null;
+  /** Moments in the reveal, for sound. Durations are in real seconds. */
+  onEvent: ((e: { kind: "rumble" | "crumble"; seconds: number } | { kind: "fall" }) => void) | null = null;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -247,6 +251,8 @@ export class LakeScene {
       settled: false,
       settleT: 0,
       done: false,
+      rumbled: false,
+      crumbled: false,
     };
   }
 
@@ -301,6 +307,14 @@ export class LakeScene {
     const t = s.t;
     if (!s.data) return;
 
+    if (t >= RUMBLE && !s.rumbled) {
+      s.rumbled = true;
+      this.onEvent?.({ kind: "rumble", seconds: (CRUMBLE - RUMBLE) / SPEED });
+    }
+    if (t >= CRUMBLE && !s.crumbled) {
+      s.crumbled = true;
+      this.onEvent?.({ kind: "crumble", seconds: s.D / SPEED });
+    }
     if (t >= RUMBLE && t < CRUMBLE + 0.3 && this.r() < 0.6)
       s.dust.push({
         x: this.r() * W,
@@ -344,6 +358,7 @@ export class LakeScene {
       });
       if (s.at > s.data.answer && !s.walker.falling && s.front <= this.CX + 4) {
         s.walker.falling = true;
+        this.onEvent?.({ kind: "fall" });
         s.walker.vy = -120;
       }
       for (const c of s.crowd)

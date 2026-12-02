@@ -21,6 +21,18 @@ export function seedCrowd(
   size: number = SEED_CROWD_SIZE,
   version: string = SEED_MODEL_VERSION,
 ): Float64Array {
+  return seedValues(q, size, version).sort();
+}
+
+/**
+ * Seed guesses in bot order: value i is bot i's guess. Bots keep their
+ * index across the day's five questions, so each has a full day's score.
+ */
+export function seedValues(
+  q: QuestionFacts,
+  size: number = SEED_CROWD_SIZE,
+  version: string = SEED_MODEL_VERSION,
+): Float64Array {
   const r = rngFor(q.id, version);
   const g = () => normal(r);
   const m = difficultySpread(q.difficulty);
@@ -65,7 +77,7 @@ export function seedCrowd(
       out[i] = nice(T * Math.exp(m * (bias + sig * g()) + sh));
     }
   }
-  return out.sort();
+  return out;
 }
 
 /**
