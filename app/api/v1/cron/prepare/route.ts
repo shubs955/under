@@ -3,6 +3,7 @@ import { dayNumber } from "@/game/day";
 import { fail, handle, ok } from "@/lib/run/http";
 import { prepareDay } from "@/lib/run/service";
 import { supabaseRunStore } from "@/lib/run/store";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 
 /**
  * Nightly job (Vercel Cron, see vercel.json): prepares today and tomorrow, so
@@ -28,7 +29,14 @@ export async function GET(req: Request) {
         if (day === today) throw e; // tomorrow may not be scheduled yet
       }
     }
-    return ok({ prepared: done, today });
+    // Clear rate-limit windows older than an hour.
+    const swept = await supabaseAdmin()
+      .rpc("rate_sweep")
+      .then(
+        (r) => r.data ?? 0,
+        () => 0,
+      );
+    return ok({ prepared: done, today, swept });
   } catch (e) {
     return handle(e);
   }

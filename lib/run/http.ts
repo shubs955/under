@@ -7,6 +7,7 @@ const STATUS: Record<ApiError["error"], number> = {
   bad_request: 400,
   not_found: 404,
   conflict: 409,
+  rate_limited: 429,
   unavailable: 503,
 };
 const NO_STORE = { "Cache-Control": "no-store" };

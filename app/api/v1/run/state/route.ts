@@ -5,15 +5,17 @@ import { state } from "@/lib/run/service";
 import { currentPlayer } from "@/lib/run/session";
 import { supabaseRunStore } from "@/lib/run/store";
 import { dayNumber } from "@/game/day";
+import { rateLimit } from "@/lib/run/guard";
 
 /** Where today's run stands, so a reload picks up exactly where the player left off. */
-export async function GET() {
+export async function GET(req: Request) {
   await connection();
   const secret = serverSecret();
   if (!secret) return fail("unavailable", "The game server isn't configured.");
   try {
     const now = Date.now();
     const player = await currentPlayer(secret);
+    await rateLimit(req, "state");
     if (!player)
       return ok(
         StateResponse.parse({
