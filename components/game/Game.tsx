@@ -391,7 +391,7 @@ export function Game() {
       </div>
 
       {phase === "error" ? (
-        <div className={`${styles.box} ${styles.result}`} role="alert">
+        <div className={`${styles.box} ${styles.ready}`} role="alert">
           <div className={styles.outcome}>{error?.toUpperCase()}</div>
           <button type="button" className={styles.next} onClick={() => void init()}>
             TRY AGAIN
