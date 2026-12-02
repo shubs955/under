@@ -104,7 +104,10 @@ export function DaySummary({ summary, offset }: { summary: Summary; offset: numb
                 <span className={styles.roundName}>
                   {r.slot}. {(r.question.short ?? r.question.topic).toUpperCase()}
                 </span>
-                <span className={styles.roundPts}>+{r.points}</span>
+                <span className={styles.roundPts}>
+                  +{r.points}
+                  <span className={styles.srOnly}>{r.busted ? " (went over)" : " (safe)"}</span>
+                </span>
                 <span className={styles.roundDetail}>
                   {r.value === null ? "NO GUESS" : `YOU: ${formatValue(r.value, r.question)}`} · ANSWER:{" "}
                   {formatValue(r.answer, r.question)}

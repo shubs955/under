@@ -51,3 +51,8 @@ export async function playerOrNew(secret: string): Promise<string> {
   });
   return id;
 }
+
+/** Forgets this browser's session (after its data is deleted). */
+export async function clearSession() {
+  (await cookies()).delete(COOKIE);
+}

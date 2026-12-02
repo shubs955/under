@@ -538,6 +538,11 @@ export function Game({ practice = false }: { practice?: boolean }) {
           <button type="button" className={styles.next} onClick={() => void load(slot)} autoFocus>
             {slot > 1 ? "KEEP GOING" : "START"}
           </button>
+          {practice ? null : (
+            <div className={styles.legal}>
+              <a href="/privacy">PRIVACY</a> · <a href="/terms">TERMS</a>
+            </div>
+          )}
         </div>
       ) : q && phase !== "loading" ? (
         <div className={`${styles.box} ${styles.question}`} data-testid="question">

@@ -115,3 +115,14 @@ test("admin endpoints are closed without the admin session", async ({ request })
   ).toBe(404);
   expect((await request.post("/api/v1/admin/login", { data: { key: "wrong" } })).status()).toBe(400);
 });
+
+test("delete my data removes this browser's run and session", async ({ request }) => {
+  const health = await (await request.get("/api/v1/health")).json();
+  test.skip(health.db.status !== "ok", "needs a database");
+  const show = await request.post("/api/v1/run/show", { data: { slot: 1 } });
+  expect(show.ok()).toBe(true);
+  const del = await request.post("/api/v1/me/delete");
+  expect(await del.json()).toEqual({ deleted: true });
+  const again = await request.post("/api/v1/me/delete");
+  expect(await again.json()).toEqual({ deleted: false });
+});
