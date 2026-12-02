@@ -3,10 +3,12 @@
 Date: 2026-12-01. Status: accepted.
 
 ## Context
+
 Before a public launch the play API needs basic protection from scripts:
 flooding endpoints, and bulk-playing runs to fill the board.
 
 ## Decision
+
 - **Rate limits in Postgres.** A fixed one-minute window per key, counted by
   `rate_hit()` so every serverless instance shares the count. Each write
   endpoint is limited per session and per IP (`lib/run/guard.ts`). IP caps
@@ -23,6 +25,7 @@ flooding endpoints, and bulk-playing runs to fill the board.
   Turnstile and Sentry, and the site can't be framed.
 
 ## Consequences
+
 One extra database round trip per API call (two for session-limited ones,
 run in parallel). Someone who clears cookies can still play twice a day;
 that trade stays as decided in ADR 0005.
