@@ -17,13 +17,8 @@
 }
 .mark {
   display: block;
-  width: 150px;
+  width: 152px; /* letters 5px per pixel, same as the mockups */
   height: auto;
-}
-@media (min-width: 700px) {
-  .mark {
-    width: 232px;
-  }
 }
 .card {
   width: min(460px, 100%);
