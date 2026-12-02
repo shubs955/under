@@ -1,0 +1,67 @@
+name: Deploy database (production)
+
+# Applies new migrations to the production Supabase project and reloads the
+# question bank. Runs when either changes on main, or by hand from the
+# Actions tab ("Run workflow").
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - supabase/migrations/**
+      - data/**
+      - scripts/load-bank.ts
+      - .github/workflows/deploy-db-production.yml
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-db-production
+  cancel-in-progress: false # never interrupt a migration
+
+permissions:
+  contents: read
+
+env:
+  PROJECT_REF: jqraukuagdswktrlamfs # under-prod, Pro org "Under"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secrets are set
+        env:
+          A: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          B: ${{ secrets.SUPABASE_PROD_DB_PASSWORD }}
+          C: ${{ secrets.SUPABASE_PROD_SECRET_KEY }}
+        run: |
+          missing=0
+          [ -n "$A" ] || { echo "::error::Missing secret SUPABASE_ACCESS_TOKEN"; missing=1; }
+          [ -n "$B" ] || { echo "::error::Missing secret SUPABASE_PROD_DB_PASSWORD"; missing=1; }
+          [ -n "$C" ] || { echo "::error::Missing secret SUPABASE_PROD_SECRET_KEY"; missing=1; }
+          exit $missing
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.4.0 # pinned: same as package.json, so CI and local behave alike
+
+      - name: Apply migrations
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_PROD_DB_PASSWORD }}
+        # The CLI targets the local stack by default; --remote points it at production.
+        run: supabase db push --remote="$PROJECT_REF" --password="$SUPABASE_DB_PASSWORD" --include-all --yes
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+
+      - name: Load question bank
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://${{ env.PROJECT_REF }}.supabase.co
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_PROD_SECRET_KEY }}
+        run: npm run bank:load
