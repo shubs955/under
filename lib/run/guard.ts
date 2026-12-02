@@ -21,6 +21,12 @@ export const LIMITS = {
 } satisfies Record<string, Limit>;
 
 export function clientIp(req: Request): string {
+  // LOAD-TEST BRANCH ONLY (never merged): each virtual player sends its own
+  // address, since on Vercel they'd all share the test machine's one IP.
+  if (process.env.VERCEL_GIT_COMMIT_REF === "load-test") {
+    const t = req.headers.get("x-load-test-ip");
+    if (t) return t.slice(0, 64);
+  }
   const fwd = req.headers.get("x-forwarded-for");
   return (fwd?.split(",")[0] ?? req.headers.get("x-real-ip") ?? "unknown").trim().slice(0, 64);
 }

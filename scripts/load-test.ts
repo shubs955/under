@@ -19,9 +19,10 @@ const BASE = args.get("base") ?? "http://localhost:3300";
 const PLAYERS = Number(args.get("players") ?? 500);
 const ARRIVE_S = Number(args.get("arrive") ?? 60);
 const THINK_MS = Number(args.get("think") ?? 1500);
+const BYPASS = process.env.VERCEL_BYPASS; // Vercel's protection bypass for automation, for previews
 
-if (/vercel\.app|playunder\.io/.test(BASE)) {
-  console.error("Refusing to load test the live site. Point --base at a local stack.");
+if (/^https:\/\/(under-smoky\.vercel\.app|(www\.)?playunder\.io)/.test(BASE)) {
+  console.error("Refusing to load test the live site. Point --base at a local stack or a preview.");
   process.exit(1);
 }
 
@@ -41,6 +42,8 @@ async function call(name: string, path: string, init: RequestInit, jar: { cookie
         ...(init.body ? { "Content-Type": "application/json" } : {}),
         ...(jar.cookie ? { cookie: jar.cookie } : {}),
         "x-forwarded-for": ip,
+        "x-load-test-ip": ip,
+        ...(BYPASS ? { "x-vercel-protection-bypass": BYPASS } : {}),
       },
     });
     const set = res.headers.get("set-cookie");
