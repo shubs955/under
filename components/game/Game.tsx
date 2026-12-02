@@ -29,9 +29,10 @@ function loadImage(src: string) {
   return img;
 }
 
-/** Digits typed so far, shown with thousands separators. */
-function pretty(raw: string): string {
+/** Digits typed so far, shown with thousands separators (none for years). */
+function pretty(raw: string, year = false): string {
   if (!raw) return "";
+  if (year) return raw;
   const neg = raw.startsWith("-");
   const body = neg ? raw.slice(1) : raw;
   const [int = "", dec] = body.split(".");
@@ -311,6 +312,7 @@ export function Game() {
   // ----- input -----
   const allowNeg = q ? isLinear(q) && !isYear(q) : false;
   const allowDot = q ? !isYear(q) : true;
+  const yearQ = q ? isYear(q) : false;
 
   const clean = (s: string) => {
     let v = s.replace(/,/g, "").replace(allowNeg ? /[^0-9.\-kmKM]/g : /[^0-9.kmKM]/g, "");
@@ -440,9 +442,8 @@ export function Game() {
           </div>
           <ul className={styles.rules}>
             <li>EVERY ANSWER IS A NUMBER.</li>
-            <li>GET AS CLOSE AS YOU CAN WITHOUT GOING OVER.</li>
-            <li>20 SECONDS EACH. ONE GO A DAY.</li>
-            <li>YOU&apos;RE UP AGAINST TODAY&apos;S CROWD: REAL PLAYERS PLUS HOUSE BOTS.</li>
+            <li>GUESS AS CLOSE AS YOU CAN WITHOUT GOING OVER.</li>
+            <li>20 SECONDS PER QUESTION.</li>
           </ul>
           <button type="button" className={styles.next} onClick={() => void load(slot)} autoFocus>
             {slot > 1 ? "KEEP GOING" : "START"}
@@ -486,7 +487,7 @@ export function Game() {
               <input
                 id="guess"
                 ref={inputRef}
-                value={pretty(typed)}
+                value={pretty(typed, yearQ)}
                 placeholder="0"
                 onChange={(e) => {
                   sound().key();
@@ -516,7 +517,7 @@ export function Game() {
       ) : (
         <div className={`${styles.pad} ${phase === "guess" ? "" : styles.away}`}>
           <div className={styles.readout}>
-            <output aria-label="Your guess">{pretty(typed) || "0"}</output>
+            <output aria-label="Your guess">{pretty(typed, yearQ) || "0"}</output>
             {unitLabel ? <span className={styles.unit}>{unitLabel}</span> : null}
           </div>
           <div className={styles.keys}>
