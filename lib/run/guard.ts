@@ -1,6 +1,6 @@
 import "server-only";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { RunError } from "./service";
+import { RunError, type RateKeys } from "./service";
 
 /**
  * Per-session and per-IP rate limits on the play API, counted in Postgres
@@ -37,6 +37,18 @@ async function hitAll(keys: string[], maxes: number[]): Promise<boolean> {
     console.warn("rate limit check failed; letting the request through", e);
     return true;
   }
+}
+
+/** This request's rate-limit keys, for checking inside the same database call as the work. */
+export function rateKeys(req: Request, name: keyof typeof LIMITS, player?: string | null): RateKeys {
+  const l: Limit = LIMITS[name];
+  const keys = [`${name}:ip:${clientIp(req)}`];
+  const maxes = [l.ip];
+  if (player && l.session) {
+    keys.push(`${name}:sid:${player}`);
+    maxes.push(l.session);
+  }
+  return { keys, maxes };
 }
 
 /** Throws a 429 RunError when this session or address is over its limit. */
