@@ -17,6 +17,7 @@ export const LIMITS = {
   finish: { session: 10, ip: 300 },
   initials: { session: 10, ip: 120 },
   leaderboard: { ip: 600 },
+  adminLogin: { ip: 10 },
 } satisfies Record<string, Limit>;
 
 export function clientIp(req: Request): string {

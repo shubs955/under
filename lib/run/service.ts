@@ -35,6 +35,8 @@ export interface StoredQuestion extends QuestionFacts {
   text: string;
   short: string | null;
   topic: string;
+  /** Voided by an admin: scores 0 for everyone. */
+  voided?: boolean;
 }
 
 export interface RunRow {
@@ -156,7 +158,7 @@ export const publicQ = (q: StoredQuestion): PublicQuestion => ({
 // Seed crowds are deterministic, so each server keeps the few it has used.
 const crowds = new Map<string, Float64Array>();
 export function crowdFor(q: QuestionFacts) {
-  const k = `${q.id}|${SEED_MODEL_VERSION}`;
+  const k = `${q.id}|${q.answer}|${SEED_MODEL_VERSION}`; // an answer fix means new seeds
   let c = crowds.get(k);
   if (!c) {
     c = seedCrowd(q, SEED_CROWD_SIZE);
@@ -206,7 +208,7 @@ async function lock(
   const beat = busted
     ? 0
     : seeds.length - seedSafe + countBelow(seeds, value as number) + real.busts + real.below;
-  const pts = questionPoints({ busted, beat, crowdSize });
+  const pts = q.voided ? { shown: 0, exact: 0 } : questionPoints({ busted, beat, crowdSize });
   const ok = await store.lockGuess(g.id, {
     value,
     busted,
@@ -357,7 +359,10 @@ export async function prepareDay(store: RunStore, day: number): Promise<boolean>
   if (await store.dayPrepared(day)) return false;
   const { list } = await dayQuestions(store, day);
   const values = list.map((q) => seedValues(q, SEED_CROWD_SIZE));
-  const bd = botDay(list.map((q, k) => ({ values: values[k]!, answer: q.answer })));
+  const bd = botDay(
+    list.flatMap((q, k) => (q.voided ? [] : [{ values: values[k]!, answer: q.answer }])),
+    SEED_CROWD_SIZE,
+  );
   const blocked = await store.blockedInitials();
   const bots = Array.from(bd.points, (points, index) => ({
     index,

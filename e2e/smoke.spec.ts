@@ -107,3 +107,11 @@ test("installable: manifest and icons resolve", async ({ request }) => {
   expect((await request.get("/icon.svg")).ok()).toBe(true);
   expect((await request.get("/apple-icon")).ok()).toBe(true);
 });
+
+test("admin endpoints are closed without the admin session", async ({ request }) => {
+  expect((await request.get("/api/v1/admin/day")).status()).toBe(404);
+  expect(
+    (await request.post("/api/v1/admin/void", { data: { day: 1, questionId: "X", voided: true } })).status(),
+  ).toBe(404);
+  expect((await request.post("/api/v1/admin/login", { data: { key: "wrong" } })).status()).toBe(400);
+});
