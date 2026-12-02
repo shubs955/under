@@ -342,7 +342,7 @@
 }
 .board li {
   display: grid;
-  grid-template-columns: 4.5em 1fr auto;
+  grid-template-columns: 7em 1fr auto; /* room for ranks like "12,345." */
   gap: 8px;
   padding: 5px 8px;
   background: #24243c;
