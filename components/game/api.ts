@@ -2,6 +2,7 @@ import type {
   ApiError,
   GuessRequest,
   GuessResponse,
+  Leaderboard,
   ShowResponse,
   StateResponse,
   Summary,
@@ -65,6 +66,14 @@ async function post<T>(
 export const getState = () => post("/api/v1/run/state", null, isState, "GET");
 export const showQuestion = (slot: number) => post("/api/v1/run/show", { slot }, isShow);
 export const finishDay = () => post("/api/v1/run/finish", {}, isSummary);
+export const saveInitials = (initials: string) =>
+  post(
+    "/api/v1/run/initials",
+    { initials },
+    (x): x is { initials: string } => isObj(x) && typeof x.initials === "string",
+  );
+export const getLeaderboard = () =>
+  post("/api/v1/leaderboard", null, (x): x is Leaderboard => isObj(x) && Array.isArray(x.top), "GET");
 
 /** Locks a guess, retrying once if the network drops (the server returns the same result). */
 export async function lockGuess(req: GuessRequest) {

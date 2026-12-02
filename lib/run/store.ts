@@ -1,7 +1,7 @@
 import "server-only";
 import { SEED_MODEL_VERSION } from "@/game/seed";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import type { GuessRow, RunStore, StoredQuestion } from "./service";
+import { BlockedInitials, type GuessRow, type RunStore, type StoredQuestion } from "./service";
 
 const Q_COLUMNS = "id, topic, difficulty, question, short, unit, answer, scale, spread";
 const G_COLUMNS =
@@ -116,7 +116,7 @@ export function supabaseRunStore(): RunStore {
         must(
           await db
             .from("runs")
-            .select("id, finished_at, points, points_exact")
+            .select("id, finished_at, points, points_exact, rank")
             .eq("player_id", playerId)
             .eq("day_number", day)
             .eq("mode", "daily")
@@ -127,6 +127,7 @@ export function supabaseRunStore(): RunStore {
           finished_at: string | null;
           points: number | null;
           points_exact: number | null;
+          rank: number | null;
         } | null;
       let r = await find();
       if (!r && create) {
@@ -138,7 +139,13 @@ export function supabaseRunStore(): RunStore {
         r = await find();
       }
       return r
-        ? { id: r.id, finished: r.finished_at !== null, points: r.points, pointsExact: r.points_exact }
+        ? {
+            id: r.id,
+            finished: r.finished_at !== null,
+            points: r.points,
+            pointsExact: r.points_exact,
+            rank: r.rank,
+          }
         : null;
     },
 
@@ -323,6 +330,105 @@ export function supabaseRunStore(): RunStore {
           .is("finished_at", null)
           .abortSignal(t()),
       );
+    },
+
+    async player(id) {
+      const r = must(
+        await db
+          .from("players")
+          .select("initials, streak, best_streak, last_played_day")
+          .eq("id", id)
+          .abortSignal(t())
+          .maybeSingle(),
+      );
+      return r
+        ? {
+            initials: r.initials,
+            streak: r.streak,
+            bestStreak: r.best_streak,
+            lastPlayedDay: r.last_played_day,
+          }
+        : null;
+    },
+
+    async updatePlayer(id, p) {
+      const row: {
+        initials?: string | null;
+        streak?: number;
+        best_streak?: number;
+        last_played_day?: number | null;
+      } = {};
+      if (p.initials !== undefined) row.initials = p.initials;
+      if (p.streak !== undefined) row.streak = p.streak;
+      if (p.bestStreak !== undefined) row.best_streak = p.bestStreak;
+      if (p.lastPlayedDay !== undefined) row.last_played_day = p.lastPlayedDay;
+      const res = await db.from("players").update(row).eq("id", id).abortSignal(t());
+      if (res.error?.code === "23514" && p.initials !== undefined)
+        throw new BlockedInitials(res.error.message);
+      must(res);
+    },
+
+    async topBots(day, n) {
+      const rows = must(
+        await db
+          .from("bot_runs")
+          .select("initials, points, points_exact")
+          .eq("day_number", day)
+          .order("points_exact", { ascending: false })
+          .limit(n)
+          .abortSignal(t()),
+      );
+      return (rows ?? []).map((r) => ({ initials: r.initials, points: r.points, exact: r.points_exact }));
+    },
+
+    async topPlayers(day, n) {
+      const rows = must(
+        await db
+          .from("runs")
+          .select("id, points, points_exact, players (initials)")
+          .eq("day_number", day)
+          .eq("mode", "daily")
+          .not("finished_at", "is", null)
+          .order("points_exact", { ascending: false })
+          .limit(n)
+          .abortSignal(t()),
+      ) as {
+        id: string;
+        points: number | null;
+        points_exact: number | null;
+        players: { initials: string | null } | { initials: string | null }[] | null;
+      }[];
+      return rows.map((r) => {
+        const pl = Array.isArray(r.players) ? r.players[0] : r.players;
+        return {
+          initials: pl?.initials ?? null,
+          points: r.points ?? 0,
+          exact: r.points_exact ?? 0,
+          runId: r.id,
+        };
+      });
+    },
+
+    async runById(runId) {
+      const r = must(
+        await db
+          .from("runs")
+          .select("id, player_id, day_number, finished_at, points, points_exact, rank")
+          .eq("id", runId)
+          .abortSignal(t())
+          .maybeSingle(),
+      );
+      return r
+        ? {
+            id: r.id,
+            playerId: r.player_id,
+            day: r.day_number,
+            finished: r.finished_at !== null,
+            points: r.points,
+            pointsExact: r.points_exact,
+            rank: r.rank,
+          }
+        : null;
     },
   };
 }

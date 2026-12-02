@@ -4,7 +4,10 @@ import {
   GRACE_MS,
   QUESTION_SECONDS,
   SLOTS,
+  type BoardRow,
   type GuessResponse,
+  type Leaderboard,
+  type PublicResult,
   type PublicQuestion,
   type Round,
   type ShowResponse,
@@ -39,6 +42,21 @@ export interface RunRow {
   finished: boolean;
   points: number | null;
   pointsExact: number | null;
+  rank?: number | null;
+}
+
+export interface PlayerRow {
+  initials: string | null;
+  streak: number;
+  bestStreak: number;
+  lastPlayedDay: number | null;
+}
+
+export interface BoardEntry {
+  initials: string | null;
+  points: number;
+  exact: number;
+  runId?: string;
 }
 
 export interface GuessRow {
@@ -104,7 +122,17 @@ export interface RunStore {
     runId: string,
     f: { points: number; pointsExact: number; rank: number; percentile: number; field: number; at: number },
   ): Promise<void>;
+  player(id: string): Promise<PlayerRow | null>;
+  updatePlayer(id: string, p: Partial<PlayerRow>): Promise<void>;
+  /** Highest day totals, bots and finished players kept apart (the service merges them). */
+  topBots(day: number, n: number): Promise<BoardEntry[]>;
+  topPlayers(day: number, n: number): Promise<BoardEntry[]>;
+  /** A run by id with its player, for share links. */
+  runById(runId: string): Promise<(RunRow & { playerId: string; day: number }) | null>;
 }
+
+/** The blocklist trigger refused these initials. */
+export class BlockedInitials extends Error {}
 
 export class RunError extends Error {
   constructor(
@@ -236,7 +264,7 @@ export async function state(store: RunStore, playerId: string, now: number): Pro
   const open = gs.find((g) => !g.locked) ?? null;
   const rounds = locked.map((g) => roundOf(g, byId.get(g.questionId)!));
   const total = rounds.reduce((a, r) => a + r.points, 0);
-  const finished = run.finished ? await summaryOf(store, day, run, rounds, now) : null;
+  const finished = run.finished ? await summaryOf(store, day, run, rounds, now, playerId) : null;
   return {
     day,
     slots: SLOTS,
@@ -351,15 +379,24 @@ async function summaryOf(
   run: RunRow,
   rounds: Round[],
   now: number,
+  playerId: string,
 ): Promise<Summary> {
-  const { above, field } = await store.standing(day, run.id, run.pointsExact ?? 0);
+  const [{ above, field }, p] = await Promise.all([
+    store.standing(day, run.id, run.pointsExact ?? 0),
+    store.player(playerId),
+  ]);
   const others = Math.max(1, field - 1);
   return {
+    runId: run.id,
     day,
     total: run.points ?? 0,
     beatPct: Math.max(0, Math.min(100, Math.floor((100 * (others - above)) / others))),
+    rank: run.rank ?? above + 1,
     rounds,
     nextDayAt: nextRollover(new Date(now)).getTime(),
+    streak: p?.streak ?? 0,
+    bestStreak: p?.bestStreak ?? 0,
+    initials: p?.initials ?? null,
   };
 }
 
@@ -373,7 +410,7 @@ export async function finish(store: RunStore, playerId: string, now: number): Pr
   const locked = gs.filter((g) => g.locked).sort((a, b) => a.slot - b.slot);
   if (locked.length < SLOTS) throw new RunError("conflict", "Finish all five questions first.");
   const rounds = locked.map((g) => roundOf(g, byId.get(g.questionId)!));
-  if (run.finished) return summaryOf(store, day, run, rounds, now);
+  if (run.finished) return summaryOf(store, day, run, rounds, now, playerId);
 
   await prepareDay(store, day);
   const points = locked.reduce((a, g) => a + (g.points ?? 0), 0);
@@ -382,5 +419,90 @@ export async function finish(store: RunStore, playerId: string, now: number): Pr
   const others = Math.max(1, field - 1);
   const percentile = Math.round((10000 * (others - above)) / others) / 100;
   await store.finishRun(run.id, { points, pointsExact, rank: above + 1, percentile, field, at: now });
-  return summaryOf(store, day, { ...run, finished: true, points, pointsExact }, rounds, now);
+  await recordStreak(store, playerId, day);
+  return summaryOf(
+    store,
+    day,
+    { ...run, finished: true, points, pointsExact, rank: above + 1 },
+    rounds,
+    now,
+    playerId,
+  );
+}
+
+/** A streak counts days finished in a row. Idempotent for a given day. */
+async function recordStreak(store: RunStore, playerId: string, day: number) {
+  const p = await store.player(playerId);
+  if (!p || p.lastPlayedDay === day) return;
+  const streak = p.lastPlayedDay === day - 1 ? p.streak + 1 : 1;
+  await store.updatePlayer(playerId, {
+    streak,
+    bestStreak: Math.max(p.bestStreak, streak),
+    lastPlayedDay: day,
+  });
+}
+
+export async function setInitials(
+  store: RunStore,
+  playerId: string,
+  initials: string,
+): Promise<{ initials: string }> {
+  const p = await store.player(playerId);
+  if (!p) throw new RunError("conflict", "Play today's game first.");
+  try {
+    await store.updatePlayer(playerId, { initials });
+  } catch (e) {
+    if (e instanceof BlockedInitials)
+      throw new RunError("bad_request", "Those initials aren't allowed. Try another three.");
+    throw e;
+  }
+  return { initials };
+}
+
+/** Today's top of the board, bots and players together, plus the player's own row. */
+export async function leaderboard(
+  store: RunStore,
+  playerId: string | null,
+  now: number,
+  n = 10,
+): Promise<Leaderboard> {
+  const day = dayNumber(new Date(now));
+  const [bots, players] = await Promise.all([store.topBots(day, n), store.topPlayers(day, n)]);
+  const run = playerId ? await store.run(playerId, day, false) : null;
+  const mine = run?.finished ? run.id : null;
+  const merged = [...bots, ...players].sort((a, b) => b.exact - a.exact).slice(0, n);
+  let rank = 0,
+    prev = Infinity;
+  const top: BoardRow[] = merged.map((e, i) => {
+    if (e.exact < prev) rank = i + 1; // equal exact totals share a place
+    prev = e.exact;
+    return { rank, initials: e.initials ?? "???", points: e.points, you: !!mine && e.runId === mine };
+  });
+  let you: BoardRow | null = null;
+  if (mine && run && !top.some((r) => r.you)) {
+    const p = await store.player(playerId!);
+    you = { rank: run.rank ?? 0, initials: p?.initials ?? "YOU", points: run.points ?? 0, you: true };
+  }
+  return { day, top, you };
+}
+
+/** A shared result: totals and squares only, never answers or guesses. */
+export async function publicResult(store: RunStore, runId: string): Promise<PublicResult | null> {
+  if (!/^[0-9a-f-]{36}$/.test(runId)) return null;
+  const run = await store.runById(runId);
+  if (!run?.finished) return null;
+  const [gs, p, st] = await Promise.all([
+    store.guesses(run.id),
+    store.player(run.playerId),
+    store.standing(run.day, run.id, run.pointsExact ?? 0),
+  ]);
+  const others = Math.max(1, st.field - 1);
+  return {
+    day: run.day,
+    total: run.points ?? 0,
+    beatPct: Math.max(0, Math.min(100, Math.floor((100 * (others - st.above)) / others))),
+    initials: p?.initials ?? null,
+    streak: p?.streak ?? 0,
+    rounds: gs.filter((g) => g.locked).map((g) => ({ points: g.points ?? 0, busted: g.busted ?? true })),
+  };
 }
