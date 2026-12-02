@@ -432,3 +432,46 @@ export function supabaseRunStore(): RunStore {
     },
   };
 }
+
+/**
+ * Test-only questions for the private endless mode: drawn from days far in
+ * the future so testing spoils as little as possible. Reads only.
+ */
+export function supabasePracticeStore() {
+  const db = supabaseAdmin();
+  const t = () => AbortSignal.timeout(TIMEOUT);
+  return {
+    async randomQuestion(minDay: number, exclude: Set<string>): Promise<StoredQuestion | null> {
+      const res = await db
+        .from("day_questions")
+        .select("question_id", { count: "exact", head: true })
+        .gte("day_number", minDay)
+        .abortSignal(t());
+      must(res);
+      const count = res.count;
+      if (!count) return null;
+      for (let tries = 0; tries < 6; tries++) {
+        const at = Math.floor(Math.random() * count);
+        const rows = must(
+          await db
+            .from("day_questions")
+            .select(`question_id, questions (${Q_COLUMNS})`)
+            .gte("day_number", minDay)
+            .order("question_id")
+            .range(at, at)
+            .abortSignal(t()),
+        ) as { questions: QRow | QRow[] | null }[];
+        const r = rows[0]?.questions;
+        const q = Array.isArray(r) ? r[0] : r;
+        if (q && !exclude.has(q.id)) return toQ(q);
+      }
+      return null;
+    },
+    async question(id: string): Promise<StoredQuestion | null> {
+      const r = must(
+        await db.from("questions").select(Q_COLUMNS).eq("id", id).abortSignal(t()).maybeSingle(),
+      ) as QRow | null;
+      return r ? toQ(r) : null;
+    },
+  };
+}
