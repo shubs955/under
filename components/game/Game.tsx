@@ -87,13 +87,21 @@ export function Game() {
     );
     sceneRef.current = scene;
     scene.onEvent = (e) => {
-      if (e.kind === "rumble") sound().rumble(e.seconds);
-      else if (e.kind === "crumble") sound().crumble(e.seconds);
-      else sound().fall();
+      // Sound must never stop the game: a failure here would kill the animation loop.
+      try {
+        if (e.kind === "rumble") sound().rumble(e.seconds);
+        else if (e.kind === "crumble") sound().crumble(e.seconds);
+        else sound().fall();
+      } catch (err) {
+        console.warn("sound", err);
+      }
     };
     setSoundOn(sound().on);
     // Browsers allow audio only after a gesture: wake it on the first tap or key.
-    const wake = () => sound().unlock();
+    const wake = () => {
+      sound().unlock();
+      sound().music();
+    };
     window.addEventListener("pointerdown", wake, { once: true });
     window.addEventListener("keydown", wake, { once: true });
 
@@ -371,7 +379,10 @@ export function Game() {
               const v = !soundOn;
               sound().setOn(v);
               setSoundOn(v);
-              if (v) sound().pop();
+              if (v) {
+                sound().pop();
+                sound().music();
+              }
             }}
           >
             {soundOn ? "SOUND ON" : "SOUND OFF"}

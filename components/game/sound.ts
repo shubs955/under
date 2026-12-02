@@ -1,7 +1,8 @@
 /**
- * 8-bit sound effects, synthesized with Web Audio: square and triangle waves
- * plus filtered noise, so there are no audio files to download. Sound starts
- * off on a first visit; the choice is remembered per browser.
+ * 8-bit sound effects and a looping chiptune track, synthesized with Web
+ * Audio: square and triangle waves plus filtered noise, so there are no audio
+ * files to download. Sound is on unless the player turns it off (remembered
+ * per browser); browsers still hold it until the first tap or key press.
  */
 
 const KEY = "under:sound";
@@ -13,11 +14,16 @@ class Sfx {
   private master: GainNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
   private lastTick = 0;
-  on = false;
+  private musicBus: GainNode | null = null;
+  private musicTimer: ReturnType<typeof setInterval> | null = null;
+  private nextStep = 0;
+  private stepIndex = 0;
+  private wantMusic = false;
+  on = true;
 
   constructor() {
     try {
-      this.on = typeof localStorage !== "undefined" && localStorage.getItem(KEY) === "on";
+      this.on = typeof localStorage === "undefined" || localStorage.getItem(KEY) !== "off";
     } catch {
       this.on = false;
     }
@@ -31,6 +37,7 @@ class Sfx {
       /* private mode: keep the choice for this visit only */
     }
     if (v) this.unlock();
+    else this.stopMusic();
   }
 
   /** Browsers only allow audio after a tap or key press; call from one. */
@@ -47,6 +54,7 @@ class Sfx {
       this.master.connect(this.ctx.destination);
     }
     if (this.ctx.state === "suspended") void this.ctx.resume();
+    if (this.wantMusic) this.startMusic();
   }
 
   private ready() {
@@ -106,6 +114,107 @@ class Sfx {
     src.stop(t + dur + 0.02);
   }
 
+  /** Start the background loop (once audio is allowed). */
+  music() {
+    this.wantMusic = true;
+    this.startMusic();
+  }
+
+  private startMusic() {
+    // No ready()/unlock() here: unlock() calls this, so it must not call back.
+    const ctx = this.ctx;
+    if (!this.on || !ctx || !this.master || this.musicTimer) return;
+    if (!this.musicBus) {
+      this.musicBus = ctx.createGain();
+      this.musicBus.gain.value = 0.5;
+      this.musicBus.connect(this.master);
+    }
+    this.nextStep = ctx.currentTime + 0.1;
+    // Schedule a little ahead on a timer, so notes land exactly on the beat.
+    this.musicTimer = setInterval(() => {
+      const c = this.ctx;
+      if (!c || !this.on) return;
+      while (this.nextStep < c.currentTime + 0.15) {
+        this.playStep(this.stepIndex, this.nextStep);
+        this.stepIndex = (this.stepIndex + 1) % LEAD.length;
+        this.nextStep += STEP;
+      }
+    }, 30);
+  }
+
+  stopMusic() {
+    this.wantMusic = false;
+    if (this.musicTimer) clearInterval(this.musicTimer);
+    this.musicTimer = null;
+  }
+
+  /** Lower the music for a moment (the reveal), then bring it back. */
+  duck(level: number, seconds: number) {
+    const ctx = this.ctx,
+      bus = this.musicBus;
+    if (!ctx || !bus) return;
+    const t = ctx.currentTime;
+    bus.gain.cancelScheduledValues(t);
+    bus.gain.setValueAtTime(bus.gain.value, t);
+    bus.gain.linearRampToValueAtTime(0.5 * level, t + 0.15);
+    bus.gain.setValueAtTime(0.5 * level, t + seconds);
+    bus.gain.linearRampToValueAtTime(0.5, t + seconds + 0.8);
+  }
+
+  private playStep(i: number, at: number) {
+    const ctx = this.ctx,
+      bus = this.musicBus;
+    if (!ctx || !bus) return;
+    const note = (freq: number, dur: number, wave: OscillatorType, vol: number) => {
+      const o = ctx.createOscillator(),
+        g = ctx.createGain();
+      o.type = wave;
+      o.frequency.setValueAtTime(freq, at);
+      g.gain.setValueAtTime(vol, at);
+      g.gain.setValueAtTime(vol, at + dur * 0.7);
+      g.gain.exponentialRampToValueAtTime(0.001, at + dur);
+      o.connect(g).connect(bus);
+      o.start(at);
+      o.stop(at + dur + 0.02);
+    };
+    const lead = LEAD[i];
+    if (lead != null) note(midi(lead), STEP * 0.9, "square", 0.12);
+    const bar = Math.floor(i / 8),
+      beat = i % 8;
+    const root = ROOTS[bar % ROOTS.length]!;
+    note(midi(beat % 2 ? root + 12 : root), STEP * 0.95, "triangle", 0.5);
+    // drums: kick on 1 and 3, snare on 2 and 4, a soft hat on every eighth
+    if (!this.noiseBuf) return;
+    const hit = (freq: number, dur: number, vol: number, type: BiquadFilterType) => {
+      const s = ctx.createBufferSource(),
+        f = ctx.createBiquadFilter(),
+        g = ctx.createGain();
+      s.buffer = this.noiseBuf;
+      f.type = type;
+      f.frequency.value = freq;
+      g.gain.setValueAtTime(vol, at);
+      g.gain.exponentialRampToValueAtTime(0.001, at + dur);
+      s.connect(f).connect(g).connect(bus);
+      s.start(at, Math.random() * 0.5);
+      s.stop(at + dur + 0.02);
+    };
+    if (beat === 0 || beat === 4) {
+      // kick: a quick downward square blip, audible on small speakers
+      const o = ctx.createOscillator(),
+        g = ctx.createGain();
+      o.type = "square";
+      o.frequency.setValueAtTime(180, at);
+      o.frequency.exponentialRampToValueAtTime(45, at + 0.1);
+      g.gain.setValueAtTime(0.35, at);
+      g.gain.exponentialRampToValueAtTime(0.001, at + 0.12);
+      o.connect(g).connect(bus);
+      o.start(at);
+      o.stop(at + 0.14);
+    }
+    if (beat === 2 || beat === 6) hit(1800, 0.1, 0.35, "bandpass");
+    hit(7000, 0.03, 0.08, "highpass");
+  }
+
   key() {
     this.tone(1046, 0.04, { vol: 0.25 });
   }
@@ -113,10 +222,57 @@ class Sfx {
     this.tone(523, 0.08, { vol: 0.4 });
     this.tone(784, 0.12, { vol: 0.4, at: 0.07 });
   }
-  /** The ground starts to shake: a low swell, about a second. */
+  /**
+   * The ground starts to shake: a growing, shuddering roar, about a second.
+   * Pitched in the midrange (plus a buzzing square) so laptop and phone
+   * speakers, which can't play deep bass, still carry it.
+   */
   rumble(seconds: number) {
-    this.noise(seconds, { freq: 180, vol: 0.9, swell: true });
-    this.tone(55, seconds, { wave: "triangle", vol: 0.35 });
+    const ctx = this.ready();
+    if (!ctx || !this.master) return;
+    const t = ctx.currentTime,
+      end = t + seconds + 0.25;
+    const shake = ctx.createGain();
+    shake.gain.setValueAtTime(0.0001, t);
+    shake.gain.exponentialRampToValueAtTime(1, t + seconds * 0.9);
+    shake.gain.exponentialRampToValueAtTime(0.0001, end);
+    // tremolo: the shudder, speeding up as it builds
+    const trem = ctx.createGain();
+    trem.gain.value = 0.55;
+    const lfo = ctx.createOscillator(),
+      depth = ctx.createGain();
+    lfo.type = "square";
+    lfo.frequency.setValueAtTime(9, t);
+    lfo.frequency.linearRampToValueAtTime(22, t + seconds);
+    depth.gain.value = 0.45;
+    lfo.connect(depth).connect(trem.gain);
+    shake.connect(trem).connect(this.master);
+    // body: midrange noise
+    if (!this.noiseBuf) this.noise(0.001, { vol: 0 }); // builds the noise buffer
+    const src = ctx.createBufferSource(),
+      f = ctx.createBiquadFilter();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    f.type = "bandpass";
+    f.frequency.setValueAtTime(220, t);
+    f.frequency.linearRampToValueAtTime(520, t + seconds);
+    f.Q.value = 0.7;
+    const nv = ctx.createGain();
+    nv.gain.value = 1.6;
+    src.connect(f).connect(nv).connect(shake);
+    // growl: a low square sliding up, whose harmonics small speakers can play
+    const o = ctx.createOscillator(),
+      ov = ctx.createGain();
+    o.type = "square";
+    o.frequency.setValueAtTime(62, t);
+    o.frequency.linearRampToValueAtTime(96, t + seconds);
+    ov.gain.value = 0.32;
+    o.connect(ov).connect(shake);
+    for (const n of [src, o, lfo]) {
+      n.start(t);
+      n.stop(end);
+    }
+    this.duck(0.35, seconds + 2.5);
   }
   /** The ground breaks away: a burst of crunches. */
   crumble(seconds: number) {
@@ -144,6 +300,20 @@ class Sfx {
     this.tone(1568, 0.03, { vol: 0.18 });
   }
 }
+
+// ---- music: an original looping chiptune (A minor, Am-F-C-G, 132 bpm) ----
+
+const BPM = 132;
+const STEP = 60 / BPM / 2; // eighth notes
+// prettier-ignore
+const LEAD: (number | null)[] = [
+  69, 72, 76, 72, 74, 72, 69, null,   65, 69, 72, 69, 74, 72, 69, 67,
+  67, 72, 76, 79, 76, 74, 72, null,   71, 74, 79, 74, 71, null, 74, 76,
+  76, null, 76, 74, 72, 74, 76, 79,   77, 76, 74, 72, 69, null, 72, 74,
+  76, 79, 84, 79, 76, 74, 72, 76,     74, null, 71, 74, 79, null, 74, 71,
+];
+const ROOTS = [45, 41, 48, 43, 45, 41, 48, 43]; // A F C G, twice
+const midi = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
 
 let sfx: Sfx | null = null;
 /** The shared sound player (browser only). */
