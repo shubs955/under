@@ -82,7 +82,6 @@ export function DaySummary({ summary, offset }: { summary: Summary; offset: numb
   return (
     <section className={`${styles.box} ${styles.summary}`} data-testid="summary" aria-label="Your day">
       <div className={styles.sumCol}>
-        <div className={styles.kicker}>DAY {summary.day} DONE</div>
         <div className={styles.dayTotal}>
           {summary.total}
           <span> / {MAX_DAY_POINTS}</span>
@@ -90,7 +89,7 @@ export function DaySummary({ summary, offset }: { summary: Summary; offset: numb
         <div className={styles.outcome}>YOU BEAT {summary.beatPct}% OF TODAY&apos;S CROWD.</div>
         <div className={styles.statsRow}>
           <span>
-            BOARD <b>#{summary.rank.toLocaleString("en-US")}</b>
+            RANK <b>#{summary.rank.toLocaleString("en-US")}</b>
           </span>
           <span>
             STREAK <b>{summary.streak}</b>
@@ -107,7 +106,7 @@ export function DaySummary({ summary, offset }: { summary: Summary; offset: numb
                 </span>
                 <span className={styles.roundPts}>+{r.points}</span>
                 <span className={styles.roundDetail}>
-                  {r.value === null ? "NO GUESS" : `YOU ${formatValue(r.value, r.question)}`} · EDGE{" "}
+                  {r.value === null ? "NO GUESS" : `YOU: ${formatValue(r.value, r.question)}`} · ANSWER:{" "}
                   {formatValue(r.answer, r.question)}
                   {unit}
                 </span>
@@ -185,7 +184,6 @@ export function DaySummary({ summary, offset }: { summary: Summary; offset: numb
             </li>
           )}
         </ol>
-        <div className={styles.fine}>THE BOARD MIXES REAL PLAYERS AND HOUSE BOTS.</div>
         <div className={styles.kicker}>NEXT GAME IN {clock}</div>
       </div>
     </section>

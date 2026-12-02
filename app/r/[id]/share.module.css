@@ -15,20 +15,10 @@
   flex-direction: column;
   gap: 8px;
 }
-.logo i {
+.mark {
   display: block;
-  height: 9px;
-  width: 84px;
-  background: #f8d800;
-}
-.logo b {
-  font-family: var(--font-wide), sans-serif;
-  font-size: 45px;
-  font-weight: 800;
-  font-stretch: 118%;
-  letter-spacing: -0.03em;
-  line-height: 0.95;
-  text-shadow: 4px 4px 0 #1a1a2e;
+  width: 152px; /* letters 5px per pixel, same as the mockups */
+  height: auto;
 }
 .card {
   width: min(460px, 100%);
