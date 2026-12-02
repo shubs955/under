@@ -136,7 +136,7 @@ export class BlockedInitials extends Error {}
 
 export class RunError extends Error {
   constructor(
-    public code: "bad_request" | "not_found" | "conflict" | "unavailable",
+    public code: "bad_request" | "not_found" | "conflict" | "rate_limited" | "unavailable",
     message: string,
   ) {
     super(message);

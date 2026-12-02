@@ -84,7 +84,11 @@ export const PublicResult = z.object({
 });
 export type PublicResult = z.infer<typeof PublicResult>;
 
-export const ShowRequest = z.object({ slot: z.number().int().min(1).max(5) });
+export const ShowRequest = z.object({
+  slot: z.number().int().min(1).max(5),
+  /** Cloudflare Turnstile token; required to start a run once Turnstile is configured. */
+  turnstile: z.string().max(2048).optional(),
+});
 export type ShowRequest = z.infer<typeof ShowRequest>;
 
 export const ShowResponse = z.object({
@@ -153,7 +157,7 @@ export const GuessResponse = z.object({
 export type GuessResponse = z.infer<typeof GuessResponse>;
 
 export const ApiError = z.object({
-  error: z.enum(["bad_request", "not_found", "conflict", "unavailable"]),
+  error: z.enum(["bad_request", "not_found", "conflict", "rate_limited", "unavailable"]),
   message: z.string(),
 });
 export type ApiError = z.infer<typeof ApiError>;

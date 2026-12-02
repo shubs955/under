@@ -211,6 +211,20 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"rate_limits": {
+                  Row: {
+                    "hits": number,"key": string,"window_start": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "hits"?: number,"key": string,"window_start": string
+                  }
+                  Update: {
+                    "hits"?: number,"key"?: string,"window_start"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"runs": {
                   Row: {
                     "crowd_size": number | null,"day_number": number,"finished_at": string | null,"id": string,"mode": string,"percentile": number | null,"player_id": string,"points": number | null,"points_exact": number | null,"rank": number | null,"started_at": string
@@ -263,7 +277,13 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "real_crowd":
+            "rate_hit":
+{ Args: { "p_key": string,"p_max": number,"p_window_seconds": number }; Returns: boolean
+                           },
+"rate_sweep":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
+"real_crowd":
 { Args: { "p_answer": number,"p_question": string,"p_run": string,"p_value": number }; Returns: {
               "below": number,"busts": number,"size": number
             }[]

@@ -64,7 +64,8 @@ async function post<T>(
 }
 
 export const getState = () => post("/api/v1/run/state", null, isState, "GET");
-export const showQuestion = (slot: number) => post("/api/v1/run/show", { slot }, isShow);
+export const showQuestion = (slot: number, turnstile?: string) =>
+  post("/api/v1/run/show", { slot, turnstile }, isShow);
 export const finishDay = () => post("/api/v1/run/finish", {}, isSummary);
 export const saveInitials = (initials: string) =>
   post(

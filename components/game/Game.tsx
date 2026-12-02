@@ -15,6 +15,7 @@ import {
   showQuestion,
 } from "./api";
 import { PracticeSummary } from "./PracticeSummary";
+import { preloadTurnstile, turnstileToken } from "./turnstile";
 import { DaySummary } from "./DaySummary";
 import { CrowdHill } from "./CrowdHill";
 import { LakeScene } from "./scene";
@@ -130,6 +131,7 @@ export function Game({ practice = false }: { practice?: boolean }) {
       }
     };
     setSoundOn(sound().on);
+    if (!practice) preloadTurnstile();
     // Browsers allow audio only after a gesture: wake it on the first tap or key.
     const wake = () => {
       sound().unlock();
@@ -165,7 +167,7 @@ export function Game({ practice = false }: { practice?: boolean }) {
       window.removeEventListener("resize", fit);
       sceneRef.current = null;
     };
-  }, []);
+  }, [practice]);
 
   // ----- show a question (starts its server timer) -----
   const load = useCallback(
@@ -178,7 +180,9 @@ export function Game({ practice = false }: { practice?: boolean }) {
       sceneRef.current?.reset();
       setFlash(null);
       try {
-        const s = practice ? await practiceShow(pKeyRef.current, n, seenRef.current) : await showQuestion(n);
+        const s = practice
+          ? await practiceShow(pKeyRef.current, n, seenRef.current)
+          : await showQuestion(n, n === 1 ? await turnstileToken() : undefined);
         if (practice) seenRef.current = [...seenRef.current, s.question.id].slice(-400);
         offsetRef.current = s.serverNow - Date.now();
         setShow(s);

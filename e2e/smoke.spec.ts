@@ -29,6 +29,75 @@ test("security headers are set", async ({ request }) => {
   expect(h["x-frame-options"]).toBe("DENY");
   expect(h["strict-transport-security"]).toContain("max-age=");
   expect(h["x-powered-by"]).toBeUndefined();
+  expect(h["content-security-policy"]).toContain("frame-ancestors 'none'");
+});
+
+test("the enforced security policy blocks nothing the game needs", async ({ page }) => {
+  const violations: string[] = [];
+  page.on("console", (m) => {
+    if (/Content Security Policy|Refused to/i.test(m.text())) violations.push(m.text());
+  });
+  // The play API is mocked so this runs without a database; the page, its
+  // scripts, art, fonts and (when configured) Turnstile all load for real.
+  const now = Date.now();
+  await page.route("**/api/v1/run/state", (r) =>
+    r.fulfill({
+      json: {
+        day: 1,
+        slots: 5,
+        total: 0,
+        rounds: [],
+        open: null,
+        nextSlot: 1,
+        finished: null,
+        serverNow: now,
+      },
+    }),
+  );
+  let showBody: { slot: number; turnstile?: string } | null = null;
+  await page.route("**/api/v1/run/show", (r) => {
+    showBody = r.request().postDataJSON();
+    return r.fulfill({
+      json: {
+        day: 1,
+        slot: 1,
+        slots: 5,
+        question: {
+          id: "T-1",
+          text: "How many?",
+          short: null,
+          topic: "T",
+          unit: null,
+          scale: "log",
+          difficulty: 2,
+        },
+        deadline: Date.now() + 20_000,
+        serverNow: Date.now(),
+      },
+    });
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("ready")).toBeVisible();
+  await page.getByRole("button", { name: "START" }).click();
+  await expect(page.getByTestId("question")).toBeVisible({ timeout: 30_000 });
+  expect(violations).toEqual([]);
+  // With a Turnstile site key built in (CI uses Cloudflare's always-pass test key),
+  // starting the day sends a token; without one, it sends none.
+  if (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY) expect(showBody!.turnstile).toBeTruthy();
+  else expect(showBody!.turnstile).toBeUndefined();
+});
+
+test("rate limits answer 429 once a session floods an endpoint", async ({ request }) => {
+  const health = await (await request.get("/api/v1/health")).json();
+  test.skip(health.db.status !== "ok", "needs a database");
+  // Finishing needs a session; 11 finishes in a minute is over the session cap of 10.
+  await request.post("/api/v1/run/show", { data: { slot: 1 } });
+  const codes: number[] = [];
+  for (let i = 0; i < 11; i++) codes.push((await request.post("/api/v1/run/finish", { data: {} })).status());
+  expect(codes.slice(0, 10)).not.toContain(429);
+  expect(codes[10]).toBe(429);
+  const body = await (await request.post("/api/v1/run/finish", { data: {} })).json();
+  expect(body.error).toBe("rate_limited");
 });
 
 test("installable: manifest and icons resolve", async ({ request }) => {
