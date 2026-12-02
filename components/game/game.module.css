@@ -385,10 +385,10 @@
 .next {
   height: 48px;
   margin-top: 2px;
-  background: #00a800;
+  background: #008000; /* deep enough for white text to pass contrast (5.1:1) */
   box-shadow:
-    inset -4px -4px 0 #006800,
-    inset 4px 4px 0 #58d854;
+    inset -4px -4px 0 #004c00,
+    inset 4px 4px 0 #3cb83c;
   font-size: 12px;
 }
 .key:focus-visible,
@@ -648,4 +648,21 @@
   font-size: 13px;
   letter-spacing: 0.08em;
   cursor: pointer;
+}
+
+/* Privacy and terms links under START. */
+.legal {
+  margin-top: 4px;
+  text-align: center;
+  font-size: 10px;
+  color: #b0b0cc;
+}
+.legal a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.legal a:focus-visible {
+  outline: 3px solid #f8d800;
+  outline-offset: 2px;
 }
