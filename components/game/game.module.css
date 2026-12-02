@@ -649,20 +649,3 @@
   letter-spacing: 0.08em;
   cursor: pointer;
 }
-
-/* Privacy and terms links under START. */
-.legal {
-  margin-top: 4px;
-  text-align: center;
-  font-size: 10px;
-  color: #b0b0cc;
-}
-.legal a {
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.legal a:focus-visible {
-  outline: 3px solid #f8d800;
-  outline-offset: 2px;
-}
