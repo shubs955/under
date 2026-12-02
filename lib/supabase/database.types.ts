@@ -283,6 +283,9 @@ isOneToOne: false
 "rate_hit":
 { Args: { "p_key": string,"p_max": number,"p_window_seconds": number }; Returns: boolean
                            },
+"rate_hit_many":
+{ Args: { "p_keys": (string)[],"p_maxes": (number)[],"p_window_seconds": number }; Returns: boolean
+                           },
 "rate_sweep":
 { Args: Record<PropertyKey, never>; Returns: number
                            },

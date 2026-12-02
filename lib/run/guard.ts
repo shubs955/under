@@ -25,10 +25,11 @@ export function clientIp(req: Request): string {
   return (fwd?.split(",")[0] ?? req.headers.get("x-real-ip") ?? "unknown").trim().slice(0, 64);
 }
 
-async function hit(key: string, max: number): Promise<boolean> {
+/** Counts every key in one database round trip; true when all are under their limits. */
+async function hitAll(keys: string[], maxes: number[]): Promise<boolean> {
   try {
     const { data, error } = await supabaseAdmin()
-      .rpc("rate_hit", { p_key: key, p_window_seconds: 60, p_max: max })
+      .rpc("rate_hit_many", { p_keys: keys, p_maxes: maxes, p_window_seconds: 60 })
       .abortSignal(AbortSignal.timeout(2000));
     if (error) throw error;
     return data !== false;
@@ -41,8 +42,12 @@ async function hit(key: string, max: number): Promise<boolean> {
 /** Throws a 429 RunError when this session or address is over its limit. */
 export async function rateLimit(req: Request, name: keyof typeof LIMITS, player?: string | null) {
   const l: Limit = LIMITS[name];
-  const checks = [hit(`${name}:ip:${clientIp(req)}`, l.ip)];
-  if (player && l.session) checks.push(hit(`${name}:sid:${player}`, l.session));
-  if ((await Promise.all(checks)).some((okay) => !okay))
+  const keys = [`${name}:ip:${clientIp(req)}`];
+  const maxes = [l.ip];
+  if (player && l.session) {
+    keys.push(`${name}:sid:${player}`);
+    maxes.push(l.session);
+  }
+  if (!(await hitAll(keys, maxes)))
     throw new RunError("rate_limited", "Slow down a little and try again in a minute.");
 }

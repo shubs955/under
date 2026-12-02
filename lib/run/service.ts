@@ -286,12 +286,17 @@ export async function show(
   now: number,
 ): Promise<ShowResponse> {
   const day = dayNumber(new Date(now));
-  const q = await store.questionFor(day, slot);
+  const { list, byId } = await dayQuestions(store, day);
+  const q = list[slot - 1];
   if (!q) throw new RunError("not_found", `No question scheduled for day ${day}, slot ${slot}.`);
-  await store.ensurePlayer(playerId);
-  const run = (await store.run(playerId, day, true))!;
+  // Only question 1 starts a run, so only then does the player row need to exist.
+  let run = await store.run(playerId, day, false);
+  if (!run) {
+    if (slot !== 1) throw new RunError("conflict", "Question 1 comes next.");
+    await store.ensurePlayer(playerId);
+    run = (await store.run(playerId, day, true))!;
+  }
   if (run.finished) throw new RunError("conflict", "You've already played today.");
-  const { byId } = await dayQuestions(store, day);
   let gs = await store.guesses(run.id);
   if (await expireOpen(store, run.id, gs, byId, now)) gs = await store.guesses(run.id);
   const existing = gs.find((g) => g.slot === slot);
@@ -325,13 +330,14 @@ export async function guess(
   if (!g.locked) {
     late = value !== null && now > g.deadline + GRACE_MS;
     await lock(store, run.id, g, q, late ? null : value, now);
-    g = await find(); // read back what was stored (a parallel retry may have won)
   }
+  // Read back what was stored (a parallel retry may have won); one read gives the row and the total.
+  const all = (await store.guesses(run.id)).filter((x) => x.locked);
+  g = all.find((x) => x.slot === slot);
   if (!g?.locked) throw new RunError("unavailable", "Couldn't lock that guess. Try again.");
 
   // Everything below comes from the stored row, so a retry gets the same answer.
   const seeds = crowdFor(q);
-  const all = (await store.guesses(run.id)).filter((x) => x.locked);
   const total = all.reduce((a, x) => a + (x.points ?? 0), 0);
   const span = revealSpan(q);
   return {
