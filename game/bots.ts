@@ -13,8 +13,8 @@ export interface BotDay {
   exact: Float64Array;
 }
 
-export function botDay(questions: { values: Float64Array; answer: number }[]): BotDay {
-  const n = questions[0]?.values.length ?? 0;
+export function botDay(questions: { values: Float64Array; answer: number }[], size?: number): BotDay {
+  const n = size ?? questions[0]?.values.length ?? 0;
   const points = new Int32Array(n),
     exact = new Float64Array(n);
   for (const { values, answer } of questions) {

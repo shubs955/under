@@ -59,14 +59,14 @@ isOneToOne: false
                   ]
                 },"day_questions": {
                   Row: {
-                    "day_number": number,"question_id": string,"slot": number
+                    "day_number": number,"question_id": string,"slot": number,"voided": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "day_number": number,"question_id": string,"slot": number
+                    "day_number": number,"question_id": string,"slot": number,"voided"?: boolean
                   }
                   Update: {
-                    "day_number"?: number,"question_id"?: string,"slot"?: number
+                    "day_number"?: number,"question_id"?: string,"slot"?: number,"voided"?: boolean
                   }
                   Relationships: [
                     {
@@ -277,7 +277,10 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "rate_hit":
+            "admin_apply_rescore":
+{ Args: { "p_action": string,"p_actor": string,"p_bots": Json,"p_day": number,"p_guesses": Json,"p_payload": Json,"p_runs": Json }; Returns: undefined
+                           },
+"rate_hit":
 { Args: { "p_key": string,"p_max": number,"p_window_seconds": number }; Returns: boolean
                            },
 "rate_sweep":

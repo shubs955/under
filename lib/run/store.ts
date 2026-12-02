@@ -80,26 +80,29 @@ export function supabaseRunStore(): RunStore {
       const r = must(
         await db
           .from("day_questions")
-          .select(`question_id, questions (${Q_COLUMNS})`)
+          .select(`question_id, voided, questions (${Q_COLUMNS})`)
           .eq("day_number", day)
           .eq("slot", slot)
           .abortSignal(t())
           .maybeSingle(),
-      ) as { questions: QRow | QRow[] | null } | null;
+      ) as { voided: boolean; questions: QRow | QRow[] | null } | null;
       const q = Array.isArray(r?.questions) ? r?.questions[0] : r?.questions;
-      return q ? toQ(q) : null;
+      return q ? { ...toQ(q), voided: r!.voided } : null;
     },
 
     async questionsFor(day) {
       const rows = must(
         await db
           .from("day_questions")
-          .select(`slot, questions (${Q_COLUMNS})`)
+          .select(`slot, voided, questions (${Q_COLUMNS})`)
           .eq("day_number", day)
           .order("slot")
           .abortSignal(t()),
-      ) as { slot: number; questions: QRow | QRow[] }[];
-      return rows.map((r) => toQ(Array.isArray(r.questions) ? r.questions[0]! : r.questions));
+      ) as { slot: number; voided: boolean; questions: QRow | QRow[] }[];
+      return rows.map((r) => ({
+        ...toQ(Array.isArray(r.questions) ? r.questions[0]! : r.questions),
+        voided: r.voided,
+      }));
     },
 
     async ensurePlayer(id) {

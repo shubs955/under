@@ -1,0 +1,78 @@
+.page {
+  padding: 24px max(20px, calc((100% - 1200px) / 2)) 64px;
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+  color: #fcfcfc;
+  background: #1a1a2e;
+  min-height: 100dvh;
+}
+.page h1 {
+  font-size: 22px;
+  margin: 0 0 12px;
+}
+.page h2 {
+  font-size: 16px;
+  margin: 28px 0 8px;
+}
+.page input,
+.page button {
+  font: inherit;
+  padding: 6px 10px;
+  border-radius: 4px;
+  border: 1px solid #555a7a;
+  background: #26264a;
+  color: inherit;
+}
+.page button {
+  cursor: pointer;
+  background: #3c3c6e;
+}
+.page button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.msg {
+  padding: 8px 12px;
+  background: #26264a;
+  border-left: 4px solid #f8d800;
+  word-break: break-word;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.table th,
+.table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 8px;
+  border-bottom: 1px solid #33335a;
+}
+.id {
+  font-size: 12px;
+  color: #a0a0c0;
+}
+.voided td {
+  opacity: 0.55;
+}
+.log {
+  padding-left: 18px;
+  line-height: 1.6;
+}
+.log code {
+  font-size: 12px;
+  color: #a0a0c0;
+}
