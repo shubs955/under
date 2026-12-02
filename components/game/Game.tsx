@@ -11,6 +11,7 @@ import { CrowdHill } from "./CrowdHill";
 import { LakeScene } from "./scene";
 import { sound } from "./sound";
 import styles from "./game.module.css";
+import { Wordmark } from "@/components/Wordmark";
 
 type Phase = "loading" | "ready" | "guess" | "locked" | "result" | "summary" | "error";
 
@@ -369,8 +370,7 @@ export function Game() {
 
       <div className={styles.hud}>
         <div className={styles.logo}>
-          <i />
-          <b>Under</b>
+          <Wordmark className={styles.mark} />
           <button
             type="button"
             className={styles.soundBtn}

@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { squares } from "@/game/share";
 import { sharedResult } from "@/lib/run/public";
 import styles from "./share.module.css";
+import { Wordmark } from "@/components/Wordmark";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -60,8 +61,7 @@ export default function SharedResult(props: Props) {
   return (
     <main className={styles.page}>
       <div className={styles.logo}>
-        <i />
-        <b>Under</b>
+        <Wordmark className={styles.mark} />
       </div>
       <Suspense fallback={<div className={styles.card} />}>
         <Result {...props} />
