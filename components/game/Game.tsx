@@ -442,6 +442,7 @@ export function Game() {
             <li>EVERY ANSWER IS A NUMBER.</li>
             <li>GET AS CLOSE AS YOU CAN WITHOUT GOING OVER.</li>
             <li>20 SECONDS EACH. ONE GO A DAY.</li>
+            <li>YOU&apos;RE UP AGAINST TODAY&apos;S CROWD: REAL PLAYERS PLUS HOUSE BOTS.</li>
           </ul>
           <button type="button" className={styles.next} onClick={() => void load(slot)} autoFocus>
             {slot > 1 ? "KEEP GOING" : "START"}

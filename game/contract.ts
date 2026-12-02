@@ -37,15 +37,52 @@ export const Round = z.object({
 export type Round = z.infer<typeof Round>;
 
 export const Summary = z.object({
+  /** The run's id, for its share link (/r/<id>). */
+  runId: z.string(),
   day: z.number().int(),
   total: z.number().int().min(0).max(MAX_DAY_POINTS),
   /** Share of today's field (house bots and players) with a lower day total, whole percent. */
   beatPct: z.number().int().min(0).max(100),
+  /** Place on today's board when the day was scored (bots and players). */
+  rank: z.number().int().min(1),
   rounds: z.array(Round),
   /** Epoch ms when the next day's questions open (midnight ET). */
   nextDayAt: z.number(),
+  streak: z.number().int().min(0),
+  bestStreak: z.number().int().min(0),
+  initials: z.string().nullable(),
 });
 export type Summary = z.infer<typeof Summary>;
+
+export const Initials = z.string().regex(/^[A-Z]{3}$/, "Three letters, A to Z.");
+export const InitialsRequest = z.object({ initials: Initials });
+
+export const BoardRow = z.object({
+  rank: z.number().int().min(1),
+  initials: z.string(),
+  points: z.number().int(),
+  you: z.boolean(),
+});
+export type BoardRow = z.infer<typeof BoardRow>;
+
+export const Leaderboard = z.object({
+  day: z.number().int(),
+  top: z.array(BoardRow),
+  /** The player's own row when they're not in the top list. */
+  you: BoardRow.nullable(),
+});
+export type Leaderboard = z.infer<typeof Leaderboard>;
+
+/** What a share link shows: the day's shape, never the answers. */
+export const PublicResult = z.object({
+  day: z.number().int(),
+  total: z.number().int(),
+  beatPct: z.number().int(),
+  initials: z.string().nullable(),
+  streak: z.number().int(),
+  rounds: z.array(z.object({ points: z.number().int(), busted: z.boolean() })),
+});
+export type PublicResult = z.infer<typeof PublicResult>;
 
 export const ShowRequest = z.object({ slot: z.number().int().min(1).max(5) });
 export type ShowRequest = z.infer<typeof ShowRequest>;

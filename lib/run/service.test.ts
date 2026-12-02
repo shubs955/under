@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GuessRow, RunRow, RunStore, StoredQuestion } from "./service";
 
 vi.mock("server-only", () => ({}));
-const { finish, guess, prepareDay, show, state } = await import("./service");
+const { BlockedInitials, finish, guess, leaderboard, prepareDay, publicResult, setInitials, show, state } =
+  await import("./service");
 const { GRACE_MS, GuessResponse, StateResponse, Summary } = await import("@/game/contract");
 
 const T0 = Date.parse("2026-12-01T15:00:00Z"); // day 1
@@ -66,16 +67,20 @@ const day1: StoredQuestion[] = [
 
 /** An in-memory store with the same rules the database enforces. */
 function memoryStore() {
-  const players = new Set<string>();
+  type P = { initials: string | null; streak: number; bestStreak: number; lastPlayedDay: number | null };
+  const players = new Map<string, P>();
   const runs = new Map<string, RunRow & { player: string; day: number }>();
   const guesses = new Map<string, GuessRow & { run: string }>();
-  const bots = new Map<number, number[]>(); // day -> exact totals
+  const bots = new Map<number, { initials: string; points: number; pointsExact: number }[]>();
   const prepared = new Set<number>();
   let n = 0;
   const s: RunStore = {
     questionFor: async (day, slot) => (day === 1 ? (day1[slot - 1] ?? null) : null),
     questionsFor: async (day) => (day === 1 ? day1 : []),
-    ensurePlayer: async (id) => void players.add(id),
+    ensurePlayer: async (id) => {
+      if (!players.has(id))
+        players.set(id, { initials: null, streak: 0, bestStreak: 0, lastPlayedDay: null });
+    },
     run: async (player, day, create) => {
       let r = [...runs.values()].find((x) => x.player === player && x.day === day);
       if (!r && create) {
@@ -142,14 +147,11 @@ function memoryStore() {
     dayPrepared: async (day) => prepared.has(day),
     blockedInitials: async () => new Set(),
     saveDay: async (day, _seeds, b) => {
-      bots.set(
-        day,
-        b.map((x) => x.pointsExact),
-      );
+      bots.set(day, b);
       prepared.add(day);
     },
     standing: async (day, runId, exact) => {
-      const bs = bots.get(day) ?? [];
+      const bs = (bots.get(day) ?? []).map((b) => b.pointsExact);
       const real = [...runs.values()].filter((r) => r.day === day && r.finished && r.id !== runId);
       return {
         above: bs.filter((x) => x > exact).length + real.filter((r) => (r.pointsExact ?? 0) > exact).length,
@@ -158,10 +160,35 @@ function memoryStore() {
     },
     finishRun: async (runId, f) => {
       const r = runs.get(runId)!;
-      Object.assign(r, { finished: true, points: f.points, pointsExact: f.pointsExact });
+      Object.assign(r, { finished: true, points: f.points, pointsExact: f.pointsExact, rank: f.rank });
+    },
+    player: async (id) => (players.has(id) ? { ...players.get(id)! } : null),
+    updatePlayer: async (id, p) => {
+      if (p.initials && ["ASS", "FUK"].includes(p.initials)) throw new BlockedInitials("blocked");
+      Object.assign(players.get(id)!, p);
+    },
+    topBots: async (day, k) =>
+      [...(bots.get(day) ?? [])]
+        .sort((a, b) => b.pointsExact - a.pointsExact)
+        .slice(0, k)
+        .map((b) => ({ initials: b.initials, points: b.points, exact: b.pointsExact })),
+    topPlayers: async (day, k) =>
+      [...runs.values()]
+        .filter((r) => r.day === day && r.finished)
+        .sort((a, b) => (b.pointsExact ?? 0) - (a.pointsExact ?? 0))
+        .slice(0, k)
+        .map((r) => ({
+          initials: players.get(r.player)?.initials ?? null,
+          points: r.points ?? 0,
+          exact: r.pointsExact ?? 0,
+          runId: r.id,
+        })),
+    runById: async (id) => {
+      const r = runs.get(id);
+      return r ? { ...r, playerId: r.player } : null;
     },
   };
-  return { store: s, guesses, prepared };
+  return { store: s, guesses, prepared, players };
 }
 
 let m: ReturnType<typeof memoryStore>;
@@ -269,5 +296,52 @@ describe("run service", () => {
     const s = await finish(m.store, "ace", T0 + 200_000);
     expect(s.total).toBeGreaterThan(450);
     expect(s.beatPct).toBeGreaterThan(95);
+  });
+
+  it("counts a streak of days finished in a row", async () => {
+    await playAll("p1", [5000, 3.4, 20, 60, 1985]);
+    const s1 = await finish(m.store, "p1", T0 + 200_000);
+    expect(s1).toMatchObject({ streak: 1, bestStreak: 1 });
+    expect((await finish(m.store, "p1", T0 + 300_000)).streak).toBe(1); // finishing twice doesn't count twice
+    // a player who finished yesterday keeps the streak going
+    await m.store.ensurePlayer("p2");
+    await m.store.updatePlayer("p2", { lastPlayedDay: 0, streak: 4, bestStreak: 6 });
+    await playAll("p2", [5000, 3.4, 20, 60, 1985]);
+    expect(await finish(m.store, "p2", T0 + 200_000)).toMatchObject({ streak: 5, bestStreak: 6 });
+  });
+
+  it("saves initials, refusing blocked ones", async () => {
+    await expect(setInitials(m.store, "nobody", "ABC")).rejects.toMatchObject({ code: "conflict" });
+    await playAll("p1", [5000, 3.4, 20, 60, 1985]);
+    await finish(m.store, "p1", T0 + 200_000);
+    await expect(setInitials(m.store, "p1", "ASS")).rejects.toMatchObject({ code: "bad_request" });
+    await setInitials(m.store, "p1", "SKA");
+    expect((await state(m.store, "p1", T0 + 300_000)).finished?.initials).toBe("SKA");
+  });
+
+  it("builds a leaderboard of bots and players with your own row", async () => {
+    await playAll("ace", [5890, 3.69, 24, 63, 1987]);
+    await finish(m.store, "ace", T0 + 200_000);
+    await setInitials(m.store, "ace", "ACE");
+    await playAll("meh", [100, 0.5, 2, 5, 1900]);
+    await finish(m.store, "meh", T0 + 250_000);
+    const b = await leaderboard(m.store, "meh", T0 + 260_000);
+    expect(b.top).toHaveLength(10);
+    expect(b.top[0]!.rank).toBe(1);
+    expect(b.top.every((r, i) => i === 0 || r.points <= b.top[i - 1]!.points)).toBe(true);
+    expect(b.you).toMatchObject({ you: true, initials: "YOU" });
+    const ace = await leaderboard(m.store, "ace", T0 + 260_000);
+    expect(ace.top.find((r) => r.you) ?? ace.you).toMatchObject({ initials: "ACE", you: true });
+  });
+
+  it("shares a result without answers or guesses", async () => {
+    await playAll("p1", [5000, 3.4, 20, 70, 1985]);
+    const s = await finish(m.store, "p1", T0 + 200_000);
+    expect(await publicResult(m.store, "not-a-uuid")).toBeNull();
+    const store = { ...m.store, runById: () => m.store.runById(s.runId) };
+    const pub = await publicResult(store, "00000000-0000-0000-0000-000000000000");
+    expect(pub).toMatchObject({ total: s.total, day: 1 });
+    expect(pub!.rounds).toHaveLength(5);
+    expect(JSON.stringify(pub)).not.toMatch(/5895|5000|1987|1985/);
   });
 });

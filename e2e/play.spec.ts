@@ -114,7 +114,45 @@ async function mockApi(page: Page, opts: { pointsFor: (slot: number, v: number |
     });
   });
   await page.route("**/api/v1/run/finish", (route) =>
-    route.fulfill({ json: { day: 1, total, beatPct: 81, rounds, nextDayAt: Date.now() + 3_600_000 } }),
+    route.fulfill({
+      json: {
+        runId: "a013037c-7509-4a4c-b95e-1fdbe4ab7a25",
+        day: 1,
+        total,
+        beatPct: 81,
+        rank: 4321,
+        rounds,
+        nextDayAt: Date.now() + 3_600_000,
+        streak: 2,
+        bestStreak: 2,
+        initials: null,
+      },
+    }),
+  );
+  let mine = "YOU";
+  await page.route("**/api/v1/run/initials", async (route) => {
+    const { initials } = route.request().postDataJSON() as { initials: string };
+    if (initials === "ASS")
+      return route.fulfill({
+        status: 400,
+        json: { error: "bad_request", message: "Those initials aren't allowed. Try another three." },
+      });
+    mine = initials;
+    return route.fulfill({ json: { initials } });
+  });
+  await page.route("**/api/v1/leaderboard", (route) =>
+    route.fulfill({
+      json: {
+        day: 1,
+        top: Array.from({ length: 10 }, (_, i) => ({
+          rank: i + 1,
+          initials: "BOT",
+          points: 480 - i,
+          you: false,
+        })),
+        you: { rank: 4321, initials: mine, points: total, you: true },
+      },
+    }),
   );
   return { sent };
 }
@@ -161,6 +199,21 @@ test("a full day: start, five reveals, a running score and the summary", async (
   await expect(summary).toContainText("296 / 500"); // four safe at 74, one bust (70 > 63)
   await expect(summary).toContainText("YOU BEAT 81% OF TODAY'S CROWD");
   await expect(summary).toContainText("NEXT GAME IN");
+  await expect(summary).toContainText("STREAK 2");
+  await expect(page.getByTestId("board")).toContainText("4,321.");
+
+  await page.locator("#initials").fill("ass");
+  await page.getByRole("button", { name: "SAVE" }).click();
+  await expect(summary).toContainText("THOSE INITIALS AREN'T ALLOWED");
+  await page.locator("#initials").fill("ska");
+  await page.getByRole("button", { name: "SAVE" }).click();
+  await expect(page.locator("#initials")).toHaveCount(0);
+  await expect(page.getByTestId("board")).toContainText("SKA");
+});
+
+test("a share link without a known result still invites people to play", async ({ page }) => {
+  await page.goto("/r/00000000-0000-0000-0000-000000000000");
+  await expect(page.getByRole("link", { name: "PLAY TODAY'S UNDER" })).toBeVisible();
 });
 
 test("a guess over the answer falls and scores nothing", async ({ page }) => {
