@@ -38,12 +38,12 @@ jobs:
 
       - name: Check secrets are set
         env:
-          A: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          A: ${{ secrets.SUPABASE_PROD_ACCESS_TOKEN }}
           B: ${{ secrets.SUPABASE_PROD_DB_PASSWORD }}
           C: ${{ secrets.SUPABASE_PROD_SECRET_KEY }}
         run: |
           missing=0
-          [ -n "$A" ] || { echo "::error::Missing secret SUPABASE_ACCESS_TOKEN"; missing=1; }
+          [ -n "$A" ] || { echo "::error::Missing secret SUPABASE_PROD_ACCESS_TOKEN"; missing=1; }
           [ -n "$B" ] || { echo "::error::Missing secret SUPABASE_PROD_DB_PASSWORD"; missing=1; }
           [ -n "$C" ] || { echo "::error::Missing secret SUPABASE_PROD_SECRET_KEY"; missing=1; }
           exit $missing
@@ -55,12 +55,14 @@ jobs:
       - name: Check the project (read-only)
         if: github.event_name == 'pull_request'
         env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_PROD_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_PROD_DB_PASSWORD }}
           KEY: ${{ secrets.SUPABASE_PROD_SECRET_KEY }}
         run: |
           echo "== Project as Supabase sees it (name, region, organization)"
-          supabase projects list | grep -E "REFERENCE|$PROJECT_REF" || { echo "::error::Project $PROJECT_REF not visible to this access token"; exit 1; }
+          list=$(supabase projects list 2>/dev/null)
+          echo "$list" | grep -E "REFERENCE"
+          echo "$list" | grep -E "$PROJECT_REF" || { echo "::error::Project $PROJECT_REF isn't visible to SUPABASE_PROD_ACCESS_TOKEN"; exit 1; }
           echo "== Secret key"
           code=$(curl -s -o /dev/null -w '%{http_code}' "https://$PROJECT_REF.supabase.co/rest/v1/" -H "apikey: $KEY" -H "Authorization: Bearer $KEY")
           echo "REST API with the secret key: HTTP $code"
@@ -72,7 +74,7 @@ jobs:
       - name: Apply migrations
         if: github.event_name != 'pull_request'
         env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_PROD_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_PROD_DB_PASSWORD }}
         # The CLI targets the local stack by default; --remote points it at production.
         run: supabase db push --remote="$PROJECT_REF" --password="$SUPABASE_DB_PASSWORD" --include-all --yes
