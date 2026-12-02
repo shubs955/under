@@ -143,7 +143,7 @@ export class RunError extends Error {
   }
 }
 
-const publicQ = (q: StoredQuestion): PublicQuestion => ({
+export const publicQ = (q: StoredQuestion): PublicQuestion => ({
   id: q.id,
   text: q.text,
   short: q.short,
@@ -155,7 +155,7 @@ const publicQ = (q: StoredQuestion): PublicQuestion => ({
 
 // Seed crowds are deterministic, so each server keeps the few it has used.
 const crowds = new Map<string, Float64Array>();
-function crowdFor(q: QuestionFacts) {
+export function crowdFor(q: QuestionFacts) {
   const k = `${q.id}|${SEED_MODEL_VERSION}`;
   let c = crowds.get(k);
   if (!c) {

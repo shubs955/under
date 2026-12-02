@@ -158,7 +158,8 @@
 .colB {
   display: contents;
 }
-.colA .next {
+.colA .next,
+.colA .stop {
   order: 9;
 }
 .kicker {
@@ -608,7 +609,8 @@
     gap: 10px;
     flex: 0 0 min(380px, 42%);
   }
-  .colA .next {
+  .colA .next,
+  .colA .stop {
     order: 0;
     margin-top: auto;
   }
@@ -632,4 +634,18 @@
     top: 96px;
     font-size: 15px;
   }
+}
+
+/* TEMPORARY test mode: the STOP button under NEXT QUESTION. */
+.stop {
+  margin-top: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 3px solid #fcfcfc;
+  background: transparent;
+  color: #fcfcfc;
+  font: inherit;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
 }

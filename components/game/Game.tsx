@@ -1,11 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { GuessResponse, ShowResponse, Summary } from "@/game/contract";
+import type { GuessResponse, Round, ShowResponse, Summary } from "@/game/contract";
 import { formatValue, percent } from "@/game/format";
 import { parseGuess } from "@/game/parse";
 import { isLinear, isYear } from "@/game/question";
-import { finishDay, getState, lockGuess, PlayApiError, showQuestion } from "./api";
+import {
+  finishDay,
+  getState,
+  lockGuess,
+  PlayApiError,
+  practiceGuess,
+  practiceShow,
+  showQuestion,
+} from "./api";
+import { PracticeSummary } from "./PracticeSummary";
 import { DaySummary } from "./DaySummary";
 import { CrowdHill } from "./CrowdHill";
 import { LakeScene } from "./scene";
@@ -40,12 +49,34 @@ function pretty(raw: string, year = false): string {
   return (neg ? "-" : "") + grouped + (dec !== undefined ? "." + dec : "");
 }
 
-export function Game() {
+/** TEMPORARY test mode: the key comes from /practice?key=… once, then lives in this browser. */
+function practiceKey(): string {
+  const url = new URL(window.location.href);
+  const k = url.searchParams.get("key");
+  if (k) {
+    try {
+      localStorage.setItem("under:practiceKey", k);
+    } catch {}
+    url.searchParams.delete("key");
+    window.history.replaceState(null, "", url.toString());
+    return k;
+  }
+  try {
+    return localStorage.getItem("under:practiceKey") ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function Game({ practice = false }: { practice?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const sceneRef = useRef<LakeScene | null>(null);
   const offsetRef = useRef(0); // server clock minus browser clock, ms
   const lockingRef = useRef(false);
+  const pKeyRef = useRef(""); // test mode only
+  const seenRef = useRef<string[]>([]);
+  const [pRounds, setPRounds] = useState<Round[]>([]);
 
   const [wide, setWide] = useState(false);
   const [phase, setPhase] = useState<Phase>("loading");
@@ -137,31 +168,52 @@ export function Game() {
   }, []);
 
   // ----- show a question (starts its server timer) -----
-  const load = useCallback(async (n: number) => {
-    setPhase("loading");
-    setTyped("");
-    setResult(null);
-    setWarn(null);
-    lockingRef.current = false;
-    sceneRef.current?.reset();
-    setFlash(null);
-    try {
-      const s = await showQuestion(n);
-      offsetRef.current = s.serverNow - Date.now();
-      setShow(s);
-      setSlot(n);
-      setSlots(s.slots);
-      setLeft(Math.ceil((s.deadline - s.serverNow) / 1000));
-      setPhase("guess");
-    } catch (e) {
-      setError(e instanceof PlayApiError ? e.message : "Something went wrong loading the question.");
-      setPhase("error");
-    }
-  }, []);
+  const load = useCallback(
+    async (n: number) => {
+      setPhase("loading");
+      setTyped("");
+      setResult(null);
+      setWarn(null);
+      lockingRef.current = false;
+      sceneRef.current?.reset();
+      setFlash(null);
+      try {
+        const s = practice ? await practiceShow(pKeyRef.current, n, seenRef.current) : await showQuestion(n);
+        if (practice) seenRef.current = [...seenRef.current, s.question.id].slice(-400);
+        offsetRef.current = s.serverNow - Date.now();
+        setShow(s);
+        setSlot(n);
+        setSlots(s.slots);
+        setLeft(Math.ceil((s.deadline - s.serverNow) / 1000));
+        setPhase("guess");
+      } catch (e) {
+        setError(e instanceof PlayApiError ? e.message : "Something went wrong loading the question.");
+        setPhase("error");
+      }
+    },
+    [practice],
+  );
 
   // ----- on arrival: pick up today's run where it stands -----
   const init = useCallback(async () => {
     setPhase("loading");
+    if (practice) {
+      pKeyRef.current = practiceKey();
+      if (!pKeyRef.current) {
+        setError("Test mode needs its key in the link.");
+        setPhase("error");
+        return;
+      }
+      seenRef.current = [];
+      setPRounds([]);
+      setSummary(null);
+      setSlot(1);
+      setSlots(0);
+      setTotal(0);
+      setBanked(0);
+      setPhase("ready");
+      return;
+    }
     try {
       const st = await getState();
       offsetRef.current = st.serverNow - Date.now();
@@ -185,12 +237,21 @@ export function Game() {
       setError(e instanceof PlayApiError ? e.message : "Something went wrong loading today's game.");
       setPhase("error");
     }
-  }, []);
+  }, [practice]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load today's run on mount
     void init();
   }, [init]);
+
+  // Test mode: stop and show what this session added up to.
+  const stopPractice = useCallback(() => {
+    setResult(null);
+    setShow(null);
+    setFlash(null);
+    sceneRef.current?.reset();
+    setPhase("summary");
+  }, []);
 
   const seeDay = useCallback(async () => {
     setPhase("loading");
@@ -229,7 +290,22 @@ export function Game() {
       const scene = sceneRef.current;
       scene?.lock(); // the reveal starts now; the answer lands inside it
       try {
-        const r = await lockGuess({ slot: show.slot, value });
+        const r = practice
+          ? await practiceGuess(pKeyRef.current, { slot: show.slot, questionId: q.id, value, total: banked })
+          : await lockGuess({ slot: show.slot, value });
+        if (practice)
+          setPRounds((rs) => [
+            ...rs,
+            {
+              slot: show.slot,
+              question: q,
+              value: r.value,
+              answer: r.answer,
+              busted: r.busted,
+              points: r.points,
+              offBy: r.offBy,
+            },
+          ]);
         setResult(r);
         if (scene) {
           scene.onSettled = () => {
@@ -260,7 +336,7 @@ export function Game() {
         setPhase("error");
       }
     },
-    [show, q, typed],
+    [show, q, typed, practice, banked],
   );
 
   const flashLanded = useCallback(() => {
@@ -359,7 +435,7 @@ export function Game() {
     else
       outcome = `YOU: ${you}. STILL STANDING! YOU BEAT ${percent(result.beat, result.crowdSize)}% OF TODAY'S CROWD.`;
   }
-  const last = slot >= slots;
+  const last = !practice && slot >= slots;
 
   return (
     <div className={styles.root}>
@@ -395,7 +471,7 @@ export function Game() {
             SCORE {total}
           </span>
           <br />
-          {phase === "summary" ? "DONE" : `Q ${slot}/${slots}`}
+          {phase === "summary" ? "DONE" : practice ? `Q ${slot}` : `Q ${slot}/${slots}`}
           <br />
           <span className={phase === "guess" && left <= 5 ? styles.low : styles.time}>
             TIME {phase === "guess" ? left : phase === "loading" || phase === "ready" ? 20 : 0}
@@ -427,23 +503,33 @@ export function Game() {
             >
               {last ? "SEE YOUR DAY" : "NEXT QUESTION"}
             </button>
+            {practice ? (
+              <button type="button" className={styles.stop} onClick={stopPractice}>
+                STOP
+              </button>
+            ) : null}
           </div>
           <div className={styles.colB}>
             <CrowdHill hill={result.hill} busted={result.busted} pixelFont={pixelFont} />
           </div>
         </div>
+      ) : phase === "summary" && practice ? (
+        <PracticeSummary rounds={pRounds} onAgain={() => void init()} />
       ) : phase === "summary" && summary ? (
         <DaySummary summary={summary} offset={clockOffset} />
       ) : phase === "ready" ? (
         <div className={`${styles.box} ${styles.ready}`} data-testid="ready">
-          <div className={styles.kicker}>{slot > 1 ? "WELCOME BACK" : "TODAY'S GAME"}</div>
+          <div className={styles.kicker}>
+            {practice ? "TEST MODE · NOT SAVED" : slot > 1 ? "WELCOME BACK" : "TODAY'S GAME"}
+          </div>
           <div className={styles.readyTitle}>
-            {slot > 1 ? `QUESTION ${slot} OF ${slots}` : `${slots} QUESTIONS`}
+            {practice ? "ENDLESS" : slot > 1 ? `QUESTION ${slot} OF ${slots}` : `${slots} QUESTIONS`}
           </div>
           <ul className={styles.rules}>
             <li>EVERY ANSWER IS A NUMBER.</li>
             <li>GUESS AS CLOSE AS YOU CAN WITHOUT GOING OVER.</li>
             <li>20 SECONDS PER QUESTION.</li>
+            {practice ? <li>PRESS STOP AFTER ANY QUESTION TO SEE YOUR SUMMARY.</li> : null}
           </ul>
           <button type="button" className={styles.next} onClick={() => void load(slot)} autoFocus>
             {slot > 1 ? "KEEP GOING" : "START"}

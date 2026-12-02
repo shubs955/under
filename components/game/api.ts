@@ -84,3 +84,35 @@ export async function lockGuess(req: GuessRequest) {
     throw e;
   }
 }
+
+// ----- TEMPORARY private test mode (see lib/run/practice.ts) -----
+const practiceHeaders = (key: string) => ({ "Content-Type": "application/json", "x-practice-key": key });
+async function practicePost<T>(path: string, key: string, body: unknown, check: (x: unknown) => x is T) {
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method: "POST",
+      headers: practiceHeaders(key),
+      body: JSON.stringify(body),
+      cache: "no-store",
+    });
+  } catch {
+    throw new PlayApiError("network", "Can't reach the game server. Check your connection.");
+  }
+  const json: unknown = await res.json().catch(() => null);
+  if (!res.ok) {
+    const e = isObj(json) ? (json as Partial<ApiError>) : null;
+    throw new PlayApiError(
+      e?.error ?? "unavailable",
+      typeof e?.message === "string" ? e.message : "Something went wrong.",
+    );
+  }
+  if (!check(json)) throw new PlayApiError("unavailable", "The game server sent something unexpected.");
+  return json;
+}
+export const practiceShow = (key: string, slot: number, seen: string[]) =>
+  practicePost("/api/v1/practice/show", key, { slot, seen }, isShow);
+export const practiceGuess = (
+  key: string,
+  req: { slot: number; questionId: string; value: number | null; total: number },
+) => practicePost("/api/v1/practice/guess", key, req, isGuess);
