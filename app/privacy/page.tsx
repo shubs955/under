@@ -54,8 +54,9 @@ export default function Privacy() {
         <h2>Who handles it</h2>
         <p>
           The game runs on Vercel (hosting), Supabase (the database) and Cloudflare (bot checks and the
-          domain). If the game crashes, an error report goes to Sentry so we can fix it. These companies
-          process data only to run the game. We don&apos;t sell or share your data with anyone else.
+          domain). Vercel also counts page views without cookies, so we know how many people visit. If the
+          game crashes, an error report goes to Sentry so we can fix it. These companies process data only to
+          run the game. We don&apos;t sell or share your data with anyone else.
         </p>
 
         <h2>The house crowd</h2>
